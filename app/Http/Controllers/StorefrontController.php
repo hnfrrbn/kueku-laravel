@@ -30,7 +30,7 @@ class StorefrontController extends Controller
 
         $products = Product::query()
             ->where('is_active', true)
-            ->orderBy('is_bundle')
+            ->where('is_bundle', false)
             ->orderBy('id')
             ->get()
             ->map(static fn (Product $product): array => $product->toApiArray())
@@ -51,8 +51,8 @@ class StorefrontController extends Controller
                 'answer' => 'Minimal pemesanan adalah H-1 sebelum tanggal pengiriman/ambil karena seluruh adonan dipanggang dan dikukus segar sesuai antrean slot harian. Untuk pesanan di atas 10 box atau acara arisan besar, disarankan memesan H-2 agar slot dapur terjamin.',
             ],
             [
-                'question' => 'Area mana saja yang dilayani dan bagaimana kemasannya?',
-                'answer' => 'Kami melayani pengantaran Kurir Instan (GoSend/GrabExpress Instant) untuk wilayah Jakarta, Depok, Tangerang Selatan, dan sekitarnya dengan biaya datar Rp 15.000, atau Anda bisa Ambil di Rumah langsung tanpa ongkir. Semua kue dikemas dengan box kraft tebal bersegel pita aman.',
+                'question' => 'Bagaimana sistem pemesanan & pengambilannya?',
+                'answer' => 'Seluruh kue dibuat segar dengan sistem Pre-Order (PO H-1) menggunakan metode Ambil di Rumah (Self-Pickup — Gratis) di '.($settings->pickup_address ?: 'Jl. Kemang Timur No. 48, Jakarta Selatan').'. Semua kue dikemas rapi menggunakan box kraft tebal.',
             ],
             [
                 'question' => 'Apakah seluruh bahan Kueku halal dan tanpa pengawet?',
@@ -83,7 +83,7 @@ class StorefrontController extends Controller
         $settings = StoreSetting::current();
         $products = Product::query()
             ->where('is_active', true)
-            ->orderBy('is_bundle')
+            ->where('is_bundle', false)
             ->orderBy('id')
             ->get()
             ->map(static fn (Product $product): array => $product->toApiArray())
@@ -100,54 +100,31 @@ class StorefrontController extends Controller
     }
 
     /**
-     * Validate a promo code case-insensitively.
-     */
-    public function validatePromo(Request $request): JsonResponse
-    {
-        $code = (string) $request->input('code', '');
-        $subtotal = max(0, (int) $request->input('subtotal', 0));
-        $customerPhone = (string) $request->input('customer_phone', '');
-
-        $result = $this->orderSlotService->evaluatePromo($code, $subtotal, $customerPhone);
-        if (! $result['valid']) {
-            return response()->json([
-                'valid' => false,
-                'error' => $result['error'] ?? 'Kode promo tidak valid.',
-            ], 422);
-        }
-
-        $promo = $result['promo'];
-
-        return response()->json([
-            'valid' => true,
-            'promo' => [
-                'id' => $promo->id,
-                'code' => $promo->code,
-                'description' => $promo->description,
-                'type' => $promo->type,
-                'value' => (int) $promo->value,
-                'min_purchase' => (int) $promo->min_purchase,
-                'max_discount' => $promo->max_discount !== null ? (int) $promo->max_discount : null,
-            ],
-            'discount_amount' => $result['discount_amount'],
-        ]);
-    }
-
-    /**
      * Create a buyer order and deduct product slots atomically.
      */
     public function storeOrder(Request $request): JsonResponse
     {
+        if (
+            $request->hasAny(['price', 'subtotal', 'discount_amount', 'shipping_cost', 'total_amount'])
+            || collect((array) $request->input('items', []))->contains(
+                static fn (mixed $item): bool => is_array($item)
+                    && (array_key_exists('price', $item) || array_key_exists('unit_price', $item) || array_key_exists('subtotal', $item))
+            )
+        ) {
+            return response()->json([
+                'error' => 'Manipulasi harga, diskon, atau ongkos kirim tidak diperbolehkan.',
+            ], 422);
+        }
+
         $validated = $request->validate([
             'customer_name' => ['required', 'string', 'max:120'],
             'customer_phone' => ['required', 'string', 'max:32'],
-            'delivery_method' => ['required', 'in:Kurir Instan,Ambil di Rumah'],
+            'delivery_method' => ['nullable', 'string', 'max:40'],
             'delivery_date' => ['required', 'date_format:Y-m-d'],
             'delivery_session' => ['required', 'in:Pagi 08.00-11.00,Sore 14.00-17.00'],
-            'address' => ['required', 'string', 'max:500'],
+            'address' => ['nullable', 'string', 'max:500'],
             'greeting_card' => ['nullable', 'string', 'max:500'],
             'payment_method' => ['nullable', 'in:QRIS,SeaBank'],
-            'promo_code' => ['nullable', 'string', 'max:50'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer'],
             'items.*.variant_id' => ['nullable', 'string', 'max:80'],
@@ -158,10 +135,14 @@ class StorefrontController extends Controller
         ], [
             'customer_name.required' => 'Nama lengkap wajib diisi.',
             'customer_phone.required' => 'Nomor WhatsApp wajib diisi.',
-            'delivery_date.required' => 'Tanggal pengiriman atau ambil wajib dipilih.',
-            'address.required' => 'Alamat pengantaran atau keterangan ambil wajib diisi.',
+            'delivery_date.required' => 'Tanggal pengambilan wajib dipilih.',
             'items.required' => 'Keranjang pesanan masih kosong.',
         ]);
+
+        // Enforce self-pickup with Rp 0 shipping, Rp 0 promo discount, and normalized buyer name capitalization
+        $validated['customer_name'] = ucwords(strtolower(trim((string) preg_replace('/\s+/', ' ', (string) $validated['customer_name']))));
+        $validated['delivery_method'] = 'Ambil di Rumah';
+        $validated['promo_code'] = null;
 
         try {
             $order = $this->orderSlotService->createOrder($validated, false);
@@ -171,7 +152,7 @@ class StorefrontController extends Controller
 
         $products = Product::query()
             ->where('is_active', true)
-            ->orderBy('is_bundle')
+            ->where('is_bundle', false)
             ->orderBy('id')
             ->get()
             ->map(static fn (Product $product): array => $product->toApiArray())
@@ -235,7 +216,7 @@ class StorefrontController extends Controller
 
         $products = Product::query()
             ->where('is_active', true)
-            ->orderBy('is_bundle')
+            ->where('is_bundle', false)
             ->orderBy('id')
             ->get()
             ->map(static fn (Product $product): array => $product->toApiArray())
@@ -267,7 +248,7 @@ class StorefrontController extends Controller
 
         $products = Product::query()
             ->where('is_active', true)
-            ->orderBy('is_bundle')
+            ->where('is_bundle', false)
             ->orderBy('id')
             ->get()
             ->map(static fn (Product $product): array => $product->toApiArray())

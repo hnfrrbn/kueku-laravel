@@ -18,7 +18,7 @@ enum OrderStatus: string
         return match ($this) {
             self::MenungguBayar => 'Menunggu Bayar',
             self::Diproses => 'Diproses / Dipanggang',
-            self::SiapKirim => 'Siap Kirim',
+            self::SiapKirim => 'Siap Diambil',
             self::Selesai => 'Selesai',
             self::Dibatalkan => 'Dibatalkan',
         };

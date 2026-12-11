@@ -38,7 +38,6 @@ class AdminReportService
         'Brownies',
         'Bolu Kukus',
         'Bolu Pisang',
-        'Paket Hantaran',
     ];
 
     public function __construct(
@@ -86,9 +85,9 @@ class AdminReportService
 
         $settings = StoreSetting::current();
 
-        $todaySummary = ['revenue' => 0, 'order_count' => 0, 'items_sold' => 0];
-        $monthSummary = ['revenue' => 0, 'order_count' => 0, 'items_sold' => 0];
-        $yearSummary = ['revenue' => 0, 'order_count' => 0, 'items_sold' => 0];
+        $todaySummary = ['revenue' => 0, 'qris_revenue' => 0, 'transfer_revenue' => 0, 'order_count' => 0, 'items_sold' => 0];
+        $monthSummary = ['revenue' => 0, 'qris_revenue' => 0, 'transfer_revenue' => 0, 'order_count' => 0, 'items_sold' => 0];
+        $yearSummary = ['revenue' => 0, 'qris_revenue' => 0, 'transfer_revenue' => 0, 'order_count' => 0, 'items_sold' => 0];
 
         $dailyBuckets = [];
         $monthlyBuckets = [];
@@ -99,6 +98,8 @@ class AdminReportService
                 'month_label' => self::MONTH_NAMES[$m].' '.$selectedYear,
                 'order_count' => 0,
                 'items_sold' => 0,
+                'qris_revenue' => 0,
+                'transfer_revenue' => 0,
                 'revenue' => 0,
             ];
         }
@@ -108,6 +109,8 @@ class AdminReportService
                 'year' => (string) $selectedYear,
                 'order_count' => 0,
                 'items_sold' => 0,
+                'qris_revenue' => 0,
+                'transfer_revenue' => 0,
                 'revenue' => 0,
             ],
         ];
@@ -123,84 +126,118 @@ class AdminReportService
                 : OrderStatus::from((string) $order->status);
 
             $createdWib = ($order->created_at ?? $nowWib)->timezone('Asia/Jakarta');
-            $dateKey = $createdWib->format('Y-m-d');
-            $dateLabel = ((int) $createdWib->format('j')).' '.self::MONTH_NAMES[(int) $createdWib->format('n')].' '.$createdWib->format('Y');
-            $monthKey = $createdWib->format('Y-m');
-            $monthNum = (int) $createdWib->format('n');
-            $yearStr = $createdWib->format('Y');
+            $createdDateKey = $createdWib->format('Y-m-d');
+            $createdMonthKey = $createdWib->format('Y-m');
+            $createdYearStr = $createdWib->format('Y');
+            $createdDateLabel = ((int) $createdWib->format('j')).' '.self::MONTH_NAMES[(int) $createdWib->format('n')].' '.$createdWib->format('Y');
+
+            $pickupCarbon = ($order->delivery_date ?? $createdWib)->timezone('Asia/Jakarta');
+            $pickupDateKey = $pickupCarbon->format('Y-m-d');
+            $pickupDateLabel = ((int) $pickupCarbon->format('j')).' '.self::MONTH_NAMES[(int) $pickupCarbon->format('n')].' '.$pickupCarbon->format('Y');
+            $pickupMonthNum = (int) $pickupCarbon->format('n');
+            $pickupYearStr = $pickupCarbon->format('Y');
 
             $totalQty = (int) $order->items->sum('quantity');
             $itemsSummary = $order->items
                 ->map(static fn (OrderItem $item): string => "{$item->quantity}× {$item->product_name} ({$item->variant_name} - {$item->topping_name})")
                 ->implode(', ');
 
+            $isQris = strtoupper((string) $order->payment_method) === 'QRIS';
+            $amount = (int) $order->total_amount;
+            $qrisAmount = ($statusEnum->isRevenueConfirmed() && $isQris) ? $amount : 0;
+            $transferAmount = ($statusEnum->isRevenueConfirmed() && ! $isQris) ? $amount : 0;
+
             $allOrderReportRows[] = [
                 'order_code' => $order->order_code,
-                'order_date' => $dateKey,
-                'order_date_label' => $dateLabel,
-                'delivery_date' => $order->delivery_date?->format('Y-m-d') ?? $dateKey,
+                'order_date' => $createdDateKey,
+                'order_date_label' => $createdDateLabel,
+                'delivery_date' => $pickupDateKey,
+                'delivery_date_label' => $pickupDateLabel,
                 'customer_name' => $order->customer_name,
                 'customer_phone' => $order->customer_phone,
                 'items_summary' => $itemsSummary,
+                'items_count' => $totalQty,
                 'payment_method' => $order->payment_method,
+                'payment_method_label' => $isQris ? 'QRIS' : 'Transfer Bank',
+                'is_qris' => $isQris,
+                'qris_amount' => $qrisAmount,
+                'transfer_amount' => $transferAmount,
                 'status' => $statusEnum->label(),
-                'total_amount' => (int) $order->total_amount,
+                'is_confirmed' => $statusEnum->isRevenueConfirmed(),
+                'total_amount' => $amount,
             ];
 
             if ($statusEnum === OrderStatus::MenungguBayar) {
                 $pendingCount++;
-                $pendingPotentialRevenue += (int) $order->total_amount;
+                $pendingPotentialRevenue += $amount;
             }
 
             if (! $statusEnum->isRevenueConfirmed()) {
                 continue;
             }
 
-            $amount = (int) $order->total_amount;
-
-            if ($dateKey === $todayDate) {
+            if ($createdDateKey === $todayDate) {
                 $todaySummary['revenue'] += $amount;
+                $todaySummary['qris_revenue'] += $qrisAmount;
+                $todaySummary['transfer_revenue'] += $transferAmount;
                 $todaySummary['order_count']++;
                 $todaySummary['items_sold'] += $totalQty;
             }
-            if ($monthKey === $selectedMonth) {
+            if ($createdMonthKey === $selectedMonth) {
                 $monthSummary['revenue'] += $amount;
+                $monthSummary['qris_revenue'] += $qrisAmount;
+                $monthSummary['transfer_revenue'] += $transferAmount;
                 $monthSummary['order_count']++;
                 $monthSummary['items_sold'] += $totalQty;
             }
-            if ($yearStr === (string) $selectedYear) {
+            if ($createdYearStr === (string) $selectedYear) {
                 $yearSummary['revenue'] += $amount;
+                $yearSummary['qris_revenue'] += $qrisAmount;
+                $yearSummary['transfer_revenue'] += $transferAmount;
                 $yearSummary['order_count']++;
                 $yearSummary['items_sold'] += $totalQty;
-                $monthlyBuckets[$monthNum]['order_count']++;
-                $monthlyBuckets[$monthNum]['items_sold'] += $totalQty;
-                $monthlyBuckets[$monthNum]['revenue'] += $amount;
             }
 
-            if (! isset($dailyBuckets[$dateKey])) {
-                $dailyBuckets[$dateKey] = [
-                    'date' => $dateKey,
-                    'date_label' => $dateLabel,
+            if ($pickupYearStr === (string) $selectedYear) {
+                $monthlyBuckets[$pickupMonthNum]['order_count']++;
+                $monthlyBuckets[$pickupMonthNum]['items_sold'] += $totalQty;
+                $monthlyBuckets[$pickupMonthNum]['qris_revenue'] += $qrisAmount;
+                $monthlyBuckets[$pickupMonthNum]['transfer_revenue'] += $transferAmount;
+                $monthlyBuckets[$pickupMonthNum]['revenue'] += $amount;
+            }
+
+            if (! isset($dailyBuckets[$pickupDateKey])) {
+                $dailyBuckets[$pickupDateKey] = [
+                    'date' => $pickupDateKey,
+                    'date_label' => $pickupDateLabel,
                     'order_count' => 0,
                     'items_sold' => 0,
+                    'qris_revenue' => 0,
+                    'transfer_revenue' => 0,
                     'revenue' => 0,
                 ];
             }
-            $dailyBuckets[$dateKey]['order_count']++;
-            $dailyBuckets[$dateKey]['items_sold'] += $totalQty;
-            $dailyBuckets[$dateKey]['revenue'] += $amount;
+            $dailyBuckets[$pickupDateKey]['order_count']++;
+            $dailyBuckets[$pickupDateKey]['items_sold'] += $totalQty;
+            $dailyBuckets[$pickupDateKey]['qris_revenue'] += $qrisAmount;
+            $dailyBuckets[$pickupDateKey]['transfer_revenue'] += $transferAmount;
+            $dailyBuckets[$pickupDateKey]['revenue'] += $amount;
 
-            if (! isset($yearlyBuckets[$yearStr])) {
-                $yearlyBuckets[$yearStr] = [
-                    'year' => $yearStr,
+            if (! isset($yearlyBuckets[$pickupYearStr])) {
+                $yearlyBuckets[$pickupYearStr] = [
+                    'year' => $pickupYearStr,
                     'order_count' => 0,
                     'items_sold' => 0,
+                    'qris_revenue' => 0,
+                    'transfer_revenue' => 0,
                     'revenue' => 0,
                 ];
             }
-            $yearlyBuckets[$yearStr]['order_count']++;
-            $yearlyBuckets[$yearStr]['items_sold'] += $totalQty;
-            $yearlyBuckets[$yearStr]['revenue'] += $amount;
+            $yearlyBuckets[$pickupYearStr]['order_count']++;
+            $yearlyBuckets[$pickupYearStr]['items_sold'] += $totalQty;
+            $yearlyBuckets[$pickupYearStr]['qris_revenue'] += $qrisAmount;
+            $yearlyBuckets[$pickupYearStr]['transfer_revenue'] += $transferAmount;
+            $yearlyBuckets[$pickupYearStr]['revenue'] += $amount;
         }
 
         krsort($dailyBuckets);

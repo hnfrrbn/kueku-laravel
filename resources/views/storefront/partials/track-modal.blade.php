@@ -8,10 +8,10 @@
 >
     <div class="fixed inset-0 bg-[#261714]/60 backdrop-blur-[2px]" @click="trackModalOpen = false" aria-hidden="true"></div>
 
-    <div class="animate-modal-pop relative z-10 flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl border border-[#E5D3C3] bg-[#FDF8F5] shadow-2xl sm:rounded-3xl" @click.stop>
-        <div class="flex items-center justify-between border-b border-[#E5D3C3] bg-[#3E2723] px-5 py-4 text-[#FDF8F5]">
+    <div class="animate-modal-pop relative z-10 flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl border border-[#E5D3C3] bg-[#FDF8F5] shadow-2xl sm:rounded-3xl" @click.stop>
+        <div class="flex shrink-0 items-center justify-between border-b border-[#E5D3C3] bg-[#3E2723] px-4 py-3.5 text-[#FDF8F5] sm:px-5 sm:py-4">
             <div>
-                <h2 id="track-modal-title" class="font-display text-xl font-bold">Lacak Status Pesanan</h2>
+                <h2 id="track-modal-title" class="font-display text-lg font-bold sm:text-xl">Lacak Status Pesanan</h2>
                 <p class="text-xs text-[#EFE3D8]">Masukkan kode pesanan (contoh: KUE-2026-001)</p>
             </div>
             <button type="button" @click="trackModalOpen = false" aria-label="Tutup lacak pesanan" class="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 hover:bg-white/25">
@@ -19,18 +19,18 @@
             </button>
         </div>
 
-        <div class="kueku-scroll flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
+        <div class="kueku-scroll min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-6">
             <form @submit.prevent="searchOrder()" class="flex gap-2">
                 <input
                     type="text"
                     x-model="trackQuery"
                     placeholder="Contoh: KUE-2026-001"
-                    class="min-w-0 flex-1 rounded-xl border border-[#E5D3C3] bg-white px-3.5 py-2.5 text-sm font-bold uppercase text-[#3E2723] focus:border-[#D97706] focus:outline-none"
+                    class="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[#E5D3C3] bg-white px-3.5 py-2.5 text-base font-bold uppercase text-[#3E2723] focus:border-[#D97706] focus:outline-none sm:text-sm"
                 >
                 <button
                     type="submit"
                     :disabled="trackLoading"
-                    class="shrink-0 rounded-xl bg-[#D97706] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#B45309] disabled:opacity-60"
+                    class="min-h-[44px] shrink-0 rounded-xl bg-[#D97706] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#B45309] disabled:opacity-60"
                     x-text="trackLoading ? 'Mencari...' : 'Lacak'"
                 ></button>
             </form>
@@ -50,15 +50,19 @@
                             <span class="rounded-full border px-3 py-1 text-xs font-extrabold" :class="trackedOrder.status_badge_classes" x-text="trackedOrder.status_label"></span>
                         </div>
 
-                        <p class="mt-2 text-xs text-[#5D4037]">
-                            Jadwal: <strong x-text="formatDate(trackedOrder.delivery_date)"></strong>
-                            (<span x-text="trackedOrder.delivery_session"></span>) • <span x-text="trackedOrder.delivery_method"></span>
-                        </p>
+                        <div class="mt-2 space-y-1 text-xs text-[#5D4037]">
+                            <p>
+                                <strong>(Pre-Order)</strong> Jadwal Ambil: <strong x-text="formatDate(trackedOrder.delivery_date)"></strong>
+                                (<span x-text="trackedOrder.delivery_session"></span>)
+                            </p>
+                            <p>Metode: <strong>Ambil di Rumah (Self-Pickup)</strong> • Ongkir: <strong class="text-emerald-800">Gratis</strong></p>
+                            <p class="text-[11px]">Lokasi Ambil: <strong x-text="settings.pickup_address || 'Jl. Kemang Timur No. 48, Jakarta Selatan'"></strong></p>
+                        </div>
 
                         <!-- Progress Timeline -->
                         <template x-if="trackedOrder.status !== 'dibatalkan'">
-                            <div class="mt-4 grid grid-cols-4 gap-2 text-center text-[11px] font-bold">
-                                <template x-for="(step, idx) in ['Menunggu Bayar', 'Diproses', 'Siap Kirim', 'Selesai']" :key="step">
+                            <div class="mt-4 grid grid-cols-2 gap-2 text-center text-[11px] font-bold sm:grid-cols-4">
+                                <template x-for="(step, idx) in ['Menunggu Bayar', 'Diproses', 'Siap Diambil', 'Selesai']" :key="step">
                                     <div class="rounded-xl border px-2 py-2" :class="trackStepIndex(trackedOrder.status) >= idx ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-[#E5D3C3] bg-[#FDF8F5] text-[#8D6E63]'">
                                         <span x-text="step"></span>
                                     </div>

@@ -9,13 +9,12 @@
         settings: @js($settings),
         poCutoff: @js($poCutoff),
     })"
-    class="min-h-screen flex flex-col"
+    class="flex min-h-[100dvh] flex-col overflow-x-clip"
 >
     @include('storefront.partials.navbar')
 
     <main class="flex-1">
         @include('storefront.partials.hero')
-        @include('storefront.partials.bundles')
         @include('storefront.partials.catalog')
         @include('storefront.partials.testimonials-faq')
     </main>

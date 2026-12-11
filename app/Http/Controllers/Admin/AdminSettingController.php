@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 class AdminSettingController extends Controller
 {
@@ -25,6 +26,7 @@ class AdminSettingController extends Controller
             'qris_nmid' => ['nullable', 'string', 'max:64'],
             'qris_image' => ['nullable', 'string', 'max:255'],
             'po_cutoff_hour' => ['required', 'string', 'max:10'],
+            'pickup_address' => ['nullable', 'string', 'max:500'],
             'free_shipping_min' => ['required', 'integer', 'min:0'],
             'courier_fee' => ['required', 'integer', 'min:0'],
         ]);
@@ -35,6 +37,8 @@ class AdminSettingController extends Controller
             $cutoff = sprintf('%02d:00', max(0, min(23, (int) $cutoff)));
         }
 
+        $pickupAddress = trim((string) ($validated['pickup_address'] ?? ''));
+
         $settings->update([
             'whatsapp_number' => trim($validated['whatsapp_number']),
             'bank_name' => trim($validated['bank_name']),
@@ -44,6 +48,7 @@ class AdminSettingController extends Controller
             'qris_nmid' => trim((string) ($validated['qris_nmid'] ?? $settings->qris_nmid)),
             'qris_image' => trim((string) ($validated['qris_image'] ?? '')) ?: $settings->qris_image,
             'po_cutoff_hour' => $cutoff,
+            'pickup_address' => $pickupAddress !== '' ? $pickupAddress : ($settings->pickup_address ?: 'Jl. Kemang Timur No. 48, Kel. Bangka, Kec. Mampang Prapatan, Jakarta Selatan 12730'),
             'free_shipping_min' => (int) $validated['free_shipping_min'],
             'courier_fee' => (int) $validated['courier_fee'],
         ]);
@@ -57,19 +62,33 @@ class AdminSettingController extends Controller
     public function uploadQris(Request $request): JsonResponse
     {
         $request->validate([
-            'qris' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'qris' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ], [
             'qris.required' => 'Pilih file gambar QRIS terlebih dahulu.',
             'qris.image' => 'File QRIS harus berupa gambar valid.',
-            'qris.max' => 'Ukuran file QRIS maksimal 5MB.',
+            'qris.mimes' => 'Format gambar QRIS harus JPG, JPEG, PNG, atau WEBP.',
+            'qris.max' => 'Ukuran file QRIS maksimal 2MB.',
         ]);
 
         $file = $request->file('qris');
+        $originalLower = strtolower($file->getClientOriginalName());
+        if (preg_match('/\.(php\d*|phtml|phar|exe|sh|html?|js)\b/i', $originalLower) === 1 || @getimagesize($file->getRealPath()) === false) {
+            return response()->json([
+                'error' => 'File QRIS tidak valid atau mengandung ekstensi berbahaya.',
+            ], 422);
+        }
+
         $targetDir = public_path('images');
         File::ensureDirectoryExists($targetDir);
 
-        $ext = strtolower($file->getClientOriginalExtension() ?: 'jpeg');
-        $filename = 'qris-kueku-'.time().'.'.$ext;
+        $guessedExt = strtolower((string) ($file->guessExtension() ?: $file->getClientOriginalExtension()));
+        $safeExt = match ($guessedExt) {
+            'jpeg', 'jpg' => 'jpeg',
+            'png' => 'png',
+            'webp' => 'webp',
+            default => 'jpeg',
+        };
+        $filename = 'qris-kueku-'.Str::random(24).'.'.$safeExt;
         $file->move($targetDir, $filename);
 
         $settings = StoreSetting::current();

@@ -66,16 +66,6 @@
                 type="submit"
                 class="w-full rounded-full bg-[#D97706] py-3 text-sm font-bold text-white shadow-md transition-colors hover:bg-[#B45309]"
             >Masuk Dashboard Admin</button>
-
-            <div class="rounded-2xl border border-[#E5D3C3] bg-[#F7EFE9] p-3.5 text-xs text-[#5D4037]">
-                <p class="font-bold text-[#3E2723]">Akun Pengelola Default:</p>
-                <p class="mt-0.5 font-mono">admin@kueku.id / admin123</p>
-                <button
-                    type="button"
-                    @click="email = 'admin@kueku.id'; password = 'admin123'"
-                    class="mt-2 rounded-full bg-[#3E2723] px-3 py-1 text-[11px] font-bold text-white hover:bg-[#D97706]"
-                >Isi Otomatis Akun Demo</button>
-            </div>
         </form>
     </div>
 </div>

@@ -24,7 +24,7 @@
                             <th class="min-w-44 whitespace-nowrap px-3.5 py-2.5">Kode Pesanan</th>
                             <th class="px-3.5 py-2.5">Pemesan &amp; WhatsApp</th>
                             <th class="min-w-64 px-3.5 py-2.5">Detail Kue</th>
-                            <th class="px-3.5 py-2.5">Jadwal Kirim/Ambil</th>
+                            <th class="px-3.5 py-2.5">Tanggal &amp; Sesi Ambil</th>
                             <th class="whitespace-nowrap px-3.5 py-2.5 text-right">Total Tagihan</th>
                             <th class="whitespace-nowrap px-3.5 py-2.5">Batas Waktu</th>
                             <th class="whitespace-nowrap px-3.5 py-2.5 text-right">Aksi Cepat</th>
@@ -100,10 +100,10 @@
         </template>
     </section>
 
-    <!-- Tabel Utama: Daftar Pesanan & Jadwal Pengiriman -->
+    <!-- Tabel Utama: Daftar Pesanan & Jadwal Pengambilan -->
     <section class="overflow-hidden rounded-2xl border-2 border-[#D7BFA6] bg-white shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#E5D3C3] bg-[#FDF8F5] px-4 py-3">
-            <h2 class="font-display text-base font-bold text-[#3E2723] sm:text-lg">Daftar Pesanan &amp; Jadwal Pengiriman</h2>
+            <h2 class="font-display text-base font-bold text-[#3E2723] sm:text-lg">Daftar Pesanan &amp; Jadwal Pengambilan</h2>
 
             <div class="flex items-center gap-2">
                 <button
@@ -139,14 +139,14 @@
                 <option value="Semua">Semua Status</option>
                 <option value="menunggu_bayar">Menunggu Bayar</option>
                 <option value="diproses">Diproses / Dipanggang</option>
-                <option value="siap_kirim">Siap Kirim</option>
+                <option value="siap_kirim">Siap Diambil</option>
                 <option value="selesai">Selesai</option>
                 <option value="dibatalkan">Dibatalkan</option>
             </select>
 
             <input
                 type="date"
-                aria-label="Filter tanggal kirim"
+                aria-label="Filter tanggal ambil"
                 x-model="dateFilter"
                 class="rounded-xl border border-[#E5D3C3] bg-[#FDF8F5] px-3 py-1.5 text-xs font-bold text-[#3E2723]"
             >
@@ -170,7 +170,7 @@
                             <th class="min-w-40 whitespace-nowrap px-3.5 py-2.5">Kode</th>
                             <th class="px-3.5 py-2.5">Pemesan &amp; WhatsApp</th>
                             <th class="min-w-64 px-3.5 py-2.5">Detail Kue &amp; Catatan</th>
-                            <th class="px-3.5 py-2.5">Tanggal &amp; Sesi Kirim</th>
+                            <th class="px-3.5 py-2.5">Tanggal &amp; Sesi Ambil</th>
                             <th class="whitespace-nowrap px-3.5 py-2.5">Status</th>
                             <th class="whitespace-nowrap px-3.5 py-2.5 text-right">Total</th>
                             <th class="min-w-52 whitespace-nowrap px-3.5 py-2.5 text-right">Aksi</th>
@@ -221,9 +221,6 @@
 
                                 <td class="whitespace-nowrap px-3.5 py-3 align-top text-right font-extrabold text-[#3E2723] tabular-nums">
                                     <div x-text="formatRupiah(order.total_amount)"></div>
-                                    <template x-if="order.promo_code">
-                                        <span class="text-[10px] font-bold text-emerald-700" x-text="order.promo_code"></span>
-                                    </template>
                                 </td>
 
                                 <td class="px-3.5 py-3 align-top text-right">
@@ -243,7 +240,7 @@
                                                 :disabled="busyOrderId === order.id"
                                                 @click="changeOrderStatus(order, 'siap_kirim')"
                                                 class="rounded-lg bg-indigo-600 px-2.5 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-indigo-700 disabled:opacity-50"
-                                            >Siap Kirim</button>
+                                            >Siap Diambil</button>
                                         </template>
 
                                         <template x-if="order.status === 'diproses' || order.status === 'siap_kirim'">
@@ -270,12 +267,14 @@
                                             class="rounded-lg border border-[#D7BFA6] bg-white px-2.5 py-1.5 text-xs font-bold text-[#3E2723] hover:bg-[#FEF3C7]"
                                         >Cetak Label</button>
 
-                                        <button
-                                            type="button"
-                                            :disabled="busyOrderId === order.id"
-                                            @click="deleteOrder(order)"
-                                            class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100 disabled:opacity-50"
-                                        >Hapus</button>
+                                        <template x-if="order.status === 'dibatalkan' || order.status === 'cancelled'">
+                                            <button
+                                                type="button"
+                                                :disabled="busyOrderId === order.id"
+                                                @click="deleteOrder(order)"
+                                                class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100 disabled:opacity-50"
+                                            >Hapus</button>
+                                        </template>
                                     </div>
                                 </td>
                             </tr>

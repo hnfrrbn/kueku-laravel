@@ -53,14 +53,12 @@
             <div class="md:col-span-4">
                 <h3 class="font-display text-lg font-bold text-[#FDF8F5]">Lokasi Titik Penjemputan (Self-Pickup)</h3>
                 <div class="mt-4 space-y-2 text-sm leading-relaxed text-[#D7BFA6]">
-                    <p class="font-semibold text-[#FDF8F5]">
-                        Jl. Kemang Timur No. 48, Kel. Bangka, Kec. Mampang Prapatan, Jakarta Selatan 12730
-                    </p>
+                    <p class="font-semibold text-[#FDF8F5]" x-text="settings.pickup_address || 'Jl. Kemang Timur No. 48, Kel. Bangka, Kec. Mampang Prapatan, Jakarta Selatan 12730'"></p>
                     <p class="text-xs text-[#EFE3D8]">
-                        Titik Penjemputan (Self-Pickup): Rumah Pagar Kayu Cokelat sebelah Taman Kemang
+                        Ambil langsung sesuai sesi Pre-Order (PO) pilihan Anda tanpa biaya ongkos kirim.
                     </p>
                     <p class="text-xs text-[#B39686]">
-                        Pengiriman Kurir Instan menjangkau Jakarta, Depok, Tangerang Selatan &amp; sekitarnya (Gratis Ongkir min. belanja <span x-text="formatRupiah(freeShippingMin)"></span>).
+                        Khusus layanan Pre-Order (PO) <strong class="text-[#FDF8F5]">Ambil di Rumah (Self-Pickup — Gratis)</strong> sesuai tanggal &amp; sesi pilihan Anda.
                     </p>
                 </div>
             </div>
@@ -97,10 +95,9 @@
                     </div>
 
                     <div>
-                        <p class="text-xs font-bold tracking-wider text-[#B39686] uppercase">Opsi Pengiriman</p>
+                        <p class="text-xs font-bold tracking-wider text-[#B39686] uppercase">Opsi Pengambilan (PO)</p>
                         <div class="mt-2 flex flex-wrap gap-2">
-                            <span class="inline-flex items-center gap-1.5 rounded-lg border border-[#5D4037] bg-[#3E2723] px-2.5 py-1.5 text-xs font-bold text-[#FDF8F5]">Kurir Instan</span>
-                            <span class="inline-flex items-center gap-1.5 rounded-lg border border-[#5D4037] bg-[#3E2723] px-2.5 py-1.5 text-xs font-bold text-[#FDF8F5]">Ambil di Rumah</span>
+                            <span class="inline-flex items-center gap-1.5 rounded-lg border border-[#5D4037] bg-[#3E2723] px-2.5 py-1.5 text-xs font-bold text-[#FDF8F5]">Ambil di Rumah (Self-Pickup — Gratis)</span>
                         </div>
                     </div>
                 </div>

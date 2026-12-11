@@ -25,7 +25,7 @@ class AdminOrderController extends Controller
         $validated = $request->validate([
             'customer_name' => ['required', 'string', 'max:120'],
             'customer_phone' => ['required', 'string', 'max:32'],
-            'delivery_method' => ['required', 'in:Kurir Instan,Ambil di Rumah'],
+            'delivery_method' => ['nullable', 'string', 'max:40'],
             'delivery_date' => ['required', 'date_format:Y-m-d'],
             'delivery_session' => ['required', 'in:Pagi 08.00-11.00,Sore 14.00-17.00'],
             'address' => ['nullable', 'string', 'max:500'],
@@ -42,6 +42,10 @@ class AdminOrderController extends Controller
             'items.*.quantity' => ['required', 'integer', 'min:1'],
         ]);
 
+        $validated['customer_name'] = ucwords(strtolower(trim((string) preg_replace('/\s+/', ' ', (string) $validated['customer_name']))));
+        $validated['delivery_method'] = 'Ambil di Rumah';
+        $validated['promo_code'] = null;
+
         try {
             $order = $this->orderSlotService->createOrder($validated, true);
         } catch (DomainException $e) {
@@ -52,7 +56,7 @@ class AdminOrderController extends Controller
     }
 
     /**
-     * Update an order's status (ACC -> diproses, Siap Kirim, Selesai, Batal).
+     * Update an order's status (ACC -> diproses, Siap Diambil, Selesai, Batal).
      */
     public function updateStatus(Request $request, Order $order): JsonResponse
     {
@@ -73,10 +77,16 @@ class AdminOrderController extends Controller
     }
 
     /**
-     * Permanently delete an order and restore uncompleted slots.
+     * Permanently delete an order ONLY when its status is cancelled (dibatalkan).
      */
     public function destroy(Order $order): JsonResponse
     {
+        if ($order->status !== OrderStatus::Dibatalkan) {
+            return response()->json([
+                'error' => 'Pesanan aktif atau sudah diproses tidak boleh dihapus. Batalkan pesanan terlebih dahulu.',
+            ], 422);
+        }
+
         $this->orderSlotService->deleteOrder($order);
 
         return response()->json(['deleted' => true]);

@@ -2,10 +2,6 @@
 
 @section('title', 'Dashboard Admin • Kueku Dapur Ibu')
 
-@push('head')
-    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-@endpush
-
 @section('content')
 <div x-data="kuekuAdmin(@js($initialPayload))" class="min-h-screen bg-[#FDF8F5] text-[#3E2723]">
     @include('admin.partials.header')

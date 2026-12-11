@@ -10,7 +10,7 @@ function getCsrfToken() {
     return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 }
 
-const CATEGORY_ORDER = ['Brownies', 'Bolu Kukus', 'Bolu Pisang', 'Paket Hantaran'];
+const CATEGORY_ORDER = ['Brownies', 'Bolu Kukus', 'Bolu Pisang'];
 
 export function registerAdminComponent(Alpine) {
     Alpine.data('kuekuAdmin', (initialPayload) => ({
@@ -70,7 +70,6 @@ export function registerAdminComponent(Alpine) {
             delivery_session: 'Pagi 08.00-11.00',
             address: 'Ambil langsung di Dapur Ibu Kueku',
             greeting_card: '',
-            promo_code: '',
             payment_method: 'SeaBank',
             initial_status: 'diproses',
         },
@@ -384,7 +383,6 @@ export function registerAdminComponent(Alpine) {
                 delivery_session: 'Pagi 08.00-11.00',
                 address: 'Ambil langsung di Dapur Ibu Kueku',
                 greeting_card: '',
-                promo_code: '',
                 payment_method: 'SeaBank',
                 initial_status: 'diproses',
             };
@@ -414,11 +412,7 @@ export function registerAdminComponent(Alpine) {
 
         get manualEstimatedTotal() {
             const unit = Number(this.manualSelectedVariant?.price || 0) + Number(this.manualSelectedTopping?.extra_price || 0);
-            const subtotal = unit * Math.max(1, Number(this.manualForm.quantity || 1));
-            const fee = (this.manualForm.delivery_method === 'Kurir Instan' && subtotal < Number(this.settings.free_shipping_min ?? 250000))
-                ? Number(this.settings.courier_fee ?? 15000)
-                : 0;
-            return subtotal + fee;
+            return unit * Math.max(1, Number(this.manualForm.quantity || 1));
         },
 
         onManualProductChange() {
@@ -426,16 +420,6 @@ export function registerAdminComponent(Alpine) {
             this.manualForm.variant_id = prod?.variants?.[0]?.id || '';
             this.manualForm.topping_name = prod?.toppings?.[0]?.name || 'Original';
             this.manualForm.quantity = 1;
-        },
-
-        onManualDeliveryMethodChange() {
-            if (this.manualForm.delivery_method === 'Ambil di Rumah') {
-                if (!this.manualForm.address.trim()) {
-                    this.manualForm.address = 'Ambil langsung di Dapur Ibu Kueku';
-                }
-            } else if (this.manualForm.address === 'Ambil langsung di Dapur Ibu Kueku') {
-                this.manualForm.address = '';
-            }
         },
 
         async submitManualOrder() {
@@ -467,12 +451,11 @@ export function registerAdminComponent(Alpine) {
                     body: JSON.stringify({
                         customer_name: this.manualForm.customer_name.trim(),
                         customer_phone: this.manualForm.customer_phone.trim(),
-                        delivery_method: this.manualForm.delivery_method,
+                        delivery_method: 'Ambil di Rumah',
                         delivery_date: this.manualForm.delivery_date,
                         delivery_session: this.manualForm.delivery_session,
                         address: this.manualForm.address.trim() || 'Ambil langsung di Dapur Ibu Kueku',
                         greeting_card: this.manualForm.greeting_card.trim(),
-                        promo_code: this.manualForm.promo_code.trim() || null,
                         payment_method: this.manualForm.payment_method,
                         initial_status: this.manualForm.initial_status,
                         items: [
@@ -525,7 +508,8 @@ export function registerAdminComponent(Alpine) {
         },
 
         downloadExcel() {
-            exportRevenueWorkbook(this.reports);
+            const month = encodeURIComponent(this.selectedMonth || '');
+            window.location.assign(`/admin/api/reports/export-excel?month=${month}`);
         },
 
         exportMonthlyPdf() {
@@ -569,24 +553,17 @@ export function registerAdminComponent(Alpine) {
 
         get selectedMonthOrderRows() {
             const prefix = this.selectedMonth || '';
-            return (this.reports?.all_orders || []).filter((row) => !prefix || String(row.order_date || '').startsWith(prefix));
+            return (this.reports?.all_orders || []).filter((row) => !prefix || String(row.delivery_date || row.order_date || '').startsWith(prefix));
         },
 
         async copyKitchenRecap() {
-            const formatList = (items, bundles) => {
+            const formatList = (items) => {
                 const lines = [];
                 if (!items || items.length === 0) {
                     lines.push('• Belum ada kue terjadwal');
                 } else {
                     for (const i of items) {
-                        const fromPkg = i.from_bundle_quantity > 0 ? ` (+${i.from_bundle_quantity} dr Paket)` : '';
-                        lines.push(`• ${i.total_quantity}× ${i.product_name} (${i.variant_name} - ${i.topping_name})${fromPkg} [Pagi: ${i.morning_quantity}, Sore: ${i.afternoon_quantity}]`);
-                    }
-                }
-                if (bundles && bundles.length > 0) {
-                    lines.push('  Paket Hemat Dikemas:');
-                    for (const b of bundles) {
-                        lines.push(`   - ${b.total_quantity}× ${b.product_name} (${b.variant_name})`);
+                        lines.push(`• ${i.total_quantity}× ${i.product_name} (${i.variant_name} - ${i.topping_name}) [Pagi: ${i.morning_quantity}, Sore: ${i.afternoon_quantity}]`);
                     }
                 }
                 return lines;
@@ -595,10 +572,10 @@ export function registerAdminComponent(Alpine) {
                 '*REKAP PRODUKSI DAPUR IBU KUEKU*',
                 '',
                 `Hari Ini (${this.summary.today_date_label || '-'}):`,
-                ...formatList(this.kitchenPrep.today, this.kitchenPrep.today_bundles),
+                ...formatList(this.kitchenPrep.today),
                 '',
                 `Besok (${this.summary.tomorrow_date_label || '-'}):`,
-                ...formatList(this.kitchenPrep.tomorrow, this.kitchenPrep.tomorrow_bundles),
+                ...formatList(this.kitchenPrep.tomorrow),
             ].join('\n');
 
             try {
@@ -613,23 +590,23 @@ export function registerAdminComponent(Alpine) {
         },
 
         // --- Product Management ---
-        openCreateProductForm(asBundle = false) {
+        openCreateProductForm() {
             this.editingProductId = null;
             this.productError = null;
             this.productForm = {
                 name: '',
-                category: asBundle ? 'Paket Hantaran' : 'Brownies',
+                category: 'Brownies',
                 description: '',
-                portion_info: asBundle ? '± 22–37 potong (6–16 orang)' : '± 10–20 potong (4–10 orang)',
-                image: asBundle ? '/images/paket-duet-hantaran.jpg' : '/images/fudgy-brownies-sekat.jpg',
-                badge: asBundle ? 'Paket Hemat' : '',
+                portion_info: '± 10–20 potong (4–10 orang)',
+                image: '/images/fudgy-brownies-sekat.jpg',
+                badge: '',
                 original_price: '',
-                is_bundle: Boolean(asBundle),
+                is_bundle: false,
                 min_order: 1,
-                daily_quota: asBundle ? 8 : 12,
-                remaining_slot: asBundle ? 8 : 12,
+                daily_quota: 12,
+                remaining_slot: 12,
                 is_active: true,
-                variants: [{ id: 'reguler', label: asBundle ? 'Paket Reguler' : 'Reguler 20×10 cm', price: asBundle ? 125000 : 68000, portion: '± 10 potong' }],
+                variants: [{ id: 'reguler', label: 'Reguler 20×10 cm', price: 68000, portion: '± 10 potong' }],
                 toppings: [
                     { name: 'Original', extra_price: 0 },
                     { name: 'Keju Melimpah', extra_price: 12000 },
@@ -818,6 +795,7 @@ export function registerAdminComponent(Alpine) {
                 qris_nmid: this.settings.qris_nmid || 'ID1026618653335',
                 qris_image: this.settings.qris_image || '/images/qris-kueku.jpeg',
                 po_cutoff_hour: this.settings.po_cutoff_hour || '20:00',
+                pickup_address: this.settings.pickup_address || 'Jl. Kemang Timur No. 48, Kel. Bangka, Kec. Mampang Prapatan, Jakarta Selatan 12730',
                 free_shipping_min: this.settings.free_shipping_min ?? 250000,
                 courier_fee: this.settings.courier_fee ?? 15000,
             };

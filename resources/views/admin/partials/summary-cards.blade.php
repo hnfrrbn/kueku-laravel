@@ -15,6 +15,7 @@
                 <span x-text="`${summary.today?.order_count ?? 0} pesanan • ${summary.today?.items_sold ?? 0} kue`"></span>
                 <span class="font-bold text-[#B45309]">Rincian &rarr;</span>
             </div>
+            <p class="mt-1 text-[11px] font-semibold text-[#6D4C41] tabular-nums" x-text="`QRIS: ${formatRupiah(summary.today?.qris_revenue ?? 0)} • Transfer: ${formatRupiah(summary.today?.transfer_revenue ?? 0)}`"></p>
         </button>
 
         <button
@@ -31,6 +32,7 @@
                 <span x-text="`${summary.this_month?.order_count ?? 0} pesanan • ${summary.this_month?.items_sold ?? 0} kue`"></span>
                 <span class="font-bold text-[#B45309]">Rincian &rarr;</span>
             </div>
+            <p class="mt-1 text-[11px] font-semibold text-[#6D4C41] tabular-nums" x-text="`QRIS: ${formatRupiah(summary.this_month?.qris_revenue ?? 0)} • Transfer: ${formatRupiah(summary.this_month?.transfer_revenue ?? 0)}`"></p>
         </button>
 
         <button

@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Enums\OrderStatus;
 use App\Models\Order;
 use App\Models\Product;
-use App\Models\Promo;
 use App\Models\StoreSetting;
 use Carbon\CarbonImmutable;
 use DomainException;
@@ -56,85 +55,6 @@ class OrderSlotService
     }
 
     /**
-     * Validate a promo code (case-insensitive) against an order subtotal and buyer WhatsApp history.
-     *
-     * @return array{valid: bool, error?: string, promo?: Promo, discount_amount: int}
-     */
-    public function evaluatePromo(string $rawCode, int $subtotal, ?string $customerPhone = null): array
-    {
-        $normalized = mb_strtoupper(trim($rawCode));
-        if ($normalized === '') {
-            return [
-                'valid' => false,
-                'error' => 'Masukkan kode promo terlebih dahulu.',
-                'discount_amount' => 0,
-            ];
-        }
-
-        /** @var Promo|null $promo */
-        $promo = Promo::query()
-            ->whereRaw('UPPER(code) = ?', [$normalized])
-            ->first();
-
-        if ($promo === null || ! $promo->is_active) {
-            return [
-                'valid' => false,
-                'error' => 'Kode promo tidak ditemukan atau sudah tidak aktif.',
-                'discount_amount' => 0,
-            ];
-        }
-
-        if ($normalized === 'KUEBARU' && trim((string) $customerPhone) !== '' && $this->hasPriorOrderForPhone((string) $customerPhone)) {
-            return [
-                'valid' => false,
-                'error' => 'Kode promo KUEBARU hanya berlaku 1 kali untuk pesanan pertama (nomor WhatsApp ini sudah pernah memesan sebelumnya).',
-                'discount_amount' => 0,
-            ];
-        }
-
-        if ($subtotal < (int) $promo->min_purchase) {
-            return [
-                'valid' => false,
-                'error' => sprintf(
-                    'Minimal belanja untuk kode %s adalah Rp %s.',
-                    $promo->code,
-                    number_format((int) $promo->min_purchase, 0, ',', '.')
-                ),
-                'discount_amount' => 0,
-            ];
-        }
-
-        return [
-            'valid' => true,
-            'promo' => $promo,
-            'discount_amount' => $promo->calculateDiscount($subtotal),
-        ];
-    }
-
-    /**
-     * Check whether a normalized WhatsApp number already has a non-cancelled order.
-     */
-    public function hasPriorOrderForPhone(string $rawPhone): bool
-    {
-        $target62 = Order::normalizePhoneTo62($rawPhone);
-        if (strlen($target62) < 6) {
-            return false;
-        }
-
-        $existingPhones = Order::query()
-            ->where('status', '!=', OrderStatus::Dibatalkan->value)
-            ->pluck('customer_phone');
-
-        foreach ($existingPhones as $phone) {
-            if (Order::normalizePhoneTo62((string) $phone) === $target62) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
      * Create a new storefront or manual admin order and deduct product slots atomically.
      *
      * @param  array<string, mixed>  $payload
@@ -144,9 +64,7 @@ class OrderSlotService
         $this->expireOverdueOrders();
 
         $settings = StoreSetting::current();
-        $deliveryMethod = ($payload['delivery_method'] ?? '') === 'Kurir Instan'
-            ? 'Kurir Instan'
-            : 'Ambil di Rumah';
+        $deliveryMethod = 'Ambil di Rumah';
 
         $deliveryDate = (string) ($payload['delivery_date'] ?? '');
         if (! $isManual) {
@@ -179,7 +97,7 @@ class OrderSlotService
             ? (string) $payload['payment_method']
             : 'QRIS';
 
-        return DB::transaction(function () use ($payload, $requestedItems, $settings, $deliveryMethod, $deliveryDate, $initialStatus, $paymentMethod, $isManual): Order {
+        return DB::transaction(function () use ($payload, $requestedItems, $deliveryMethod, $deliveryDate, $initialStatus, $paymentMethod, $isManual): Order {
             $productIds = collect($requestedItems)
                 ->pluck('product_id')
                 ->map(static fn (mixed $id): int => (int) $id)
@@ -189,6 +107,7 @@ class OrderSlotService
 
             $lockedProducts = Product::query()
                 ->whereIn('id', $productIds)
+                ->orderBy('id')
                 ->lockForUpdate()
                 ->get()
                 ->keyBy('id');
@@ -228,17 +147,31 @@ class OrderSlotService
                 $variants = $product->variants ?? [];
                 $toppings = $product->toppings ?? [];
 
-                $variantId = (string) ($reqItem['variant_id'] ?? '');
-                $variantLabel = (string) ($reqItem['variant_name'] ?? $reqItem['variant_label'] ?? '');
-                $chosenVariant = collect($variants)->first(
-                    static fn (array $v): bool => ($variantId !== '' && ($v['id'] ?? '') === $variantId)
-                        || ($variantLabel !== '' && ($v['label'] ?? '') === $variantLabel)
-                ) ?? ($variants[0] ?? ['label' => 'Reguler', 'price' => (int) $product->base_price]);
+                $variantId = trim((string) ($reqItem['variant_id'] ?? ''));
+                $variantLabel = trim((string) ($reqItem['variant_name'] ?? $reqItem['variant_label'] ?? ''));
+                if ($variantId !== '' || $variantLabel !== '') {
+                    $chosenVariant = collect($variants)->first(
+                        static fn (array $v): bool => ($variantId !== '' && ($v['id'] ?? '') === $variantId)
+                            || ($variantLabel !== '' && ($v['label'] ?? '') === $variantLabel)
+                    );
+                    if ($chosenVariant === null) {
+                        throw new DomainException("Varian yang dipilih untuk \"{$product->name}\" tidak ditemukan.");
+                    }
+                } else {
+                    $chosenVariant = $variants[0] ?? ['label' => 'Reguler', 'price' => (int) $product->base_price];
+                }
 
-                $toppingNameInput = (string) ($reqItem['topping_name'] ?? $reqItem['topping_label'] ?? 'Original');
-                $chosenTopping = collect($toppings)->first(
-                    static fn (array $t): bool => ($t['name'] ?? '') === $toppingNameInput
-                ) ?? ($toppings[0] ?? ['name' => 'Original', 'extra_price' => 0]);
+                $toppingNameInput = trim((string) ($reqItem['topping_name'] ?? $reqItem['topping_label'] ?? ''));
+                if ($toppingNameInput !== '') {
+                    $chosenTopping = collect($toppings)->first(
+                        static fn (array $t): bool => ($t['name'] ?? '') === $toppingNameInput
+                    );
+                    if ($chosenTopping === null) {
+                        throw new DomainException("Topping yang dipilih untuk \"{$product->name}\" tidak valid.");
+                    }
+                } else {
+                    $chosenTopping = $toppings[0] ?? ['name' => 'Original', 'extra_price' => 0];
+                }
 
                 $unitPrice = (int) ($chosenVariant['price'] ?? 0)
                     + (int) ($chosenTopping['extra_price'] ?? $chosenTopping['extraPrice'] ?? 0);
@@ -259,37 +192,27 @@ class OrderSlotService
 
             $appliedPromoCode = null;
             $discountAmount = 0;
-            $rawPromo = trim((string) ($payload['promo_code'] ?? ''));
+            $shippingCost = 0;
 
-            if ($rawPromo !== '') {
-                $promoResult = $this->evaluatePromo($rawPromo, $subtotal, (string) ($payload['customer_phone'] ?? ''));
-                if (! $promoResult['valid']) {
-                    throw new DomainException((string) ($promoResult['error'] ?? 'Kode promo tidak valid.'));
-                }
-                /** @var Promo $promo */
-                $promo = $promoResult['promo'];
-                $appliedPromoCode = $promo->code;
-                $discountAmount = $promoResult['discount_amount'];
-                $promo->increment('used_count');
-            }
-
-            $shippingCost = ($deliveryMethod === 'Kurir Instan' && $subtotal < (int) $settings->free_shipping_min)
-                ? (int) $settings->courier_fee
-                : 0;
-
-            $totalAmount = max(0, $subtotal - $discountAmount + $shippingCost);
+            $totalAmount = max(0, $subtotal);
 
             $year = CarbonImmutable::now('Asia/Jakarta')->year;
             $nextNumber = $this->nextOrderSequence($year);
             $orderCode = sprintf('KUE-%d-%03d', $year, $nextNumber);
+            while (Order::query()->where('order_code', $orderCode)->exists()) {
+                $nextNumber++;
+                $orderCode = sprintf('KUE-%d-%03d', $year, $nextNumber);
+            }
 
             $isConfirmed = $initialStatus !== OrderStatus::MenungguBayar;
             $now = CarbonImmutable::now();
 
+            $normalizedCustomerName = ucwords(strtolower(trim((string) preg_replace('/\s+/', ' ', (string) $payload['customer_name']))));
+
             /** @var Order $order */
             $order = Order::query()->create([
                 'order_code' => $orderCode,
-                'customer_name' => trim((string) $payload['customer_name']),
+                'customer_name' => $normalizedCustomerName,
                 'customer_phone' => trim((string) $payload['customer_phone']),
                 'delivery_method' => $deliveryMethod,
                 'delivery_date' => $deliveryDate,
@@ -391,6 +314,10 @@ class OrderSlotService
             $wasCancelled = $lockedOrder->status === OrderStatus::Dibatalkan;
             $isNowCancelled = $nextStatus === OrderStatus::Dibatalkan;
 
+            if ($wasCancelled && $isNowCancelled) {
+                return $lockedOrder->fresh(['items']) ?? $lockedOrder;
+            }
+
             if (! $wasCancelled && $isNowCancelled) {
                 $this->cancelLockedOrderAndRestoreSlots($lockedOrder);
 
@@ -399,11 +326,6 @@ class OrderSlotService
 
             if ($wasCancelled && ! $isNowCancelled) {
                 $this->deductLockedOrderSlots($lockedOrder);
-                if ($lockedOrder->promo_code !== null) {
-                    Promo::query()
-                        ->whereRaw('UPPER(code) = ?', [mb_strtoupper($lockedOrder->promo_code)])
-                        ->increment('used_count');
-                }
             } elseif (! $lockedOrder->slot_deducted) {
                 $this->deductLockedOrderSlots($lockedOrder);
             }
@@ -438,16 +360,8 @@ class OrderSlotService
                 return;
             }
 
-            if ($lockedOrder->slot_deducted && $lockedOrder->status !== OrderStatus::Selesai) {
+            if ($lockedOrder->slot_deducted && $lockedOrder->status !== OrderStatus::Selesai && $lockedOrder->status !== OrderStatus::Dibatalkan) {
                 $this->restoreLockedOrderSlots($lockedOrder);
-            }
-
-            if (
-                $lockedOrder->promo_code !== null
-                && $lockedOrder->status !== OrderStatus::Dibatalkan
-                && $lockedOrder->status !== OrderStatus::Selesai
-            ) {
-                $this->decrementPromoUsage($lockedOrder->promo_code);
             }
 
             $lockedOrder->delete();
@@ -455,7 +369,7 @@ class OrderSlotService
     }
 
     /**
-     * Cancel a locked order, restore slots if deducted, and decrement promo usage.
+     * Cancel a locked order and restore slots idempotently.
      */
     private function cancelLockedOrderAndRestoreSlots(Order $lockedOrder): bool
     {
@@ -471,10 +385,6 @@ class OrderSlotService
             'status' => OrderStatus::Dibatalkan,
             'slot_deducted' => false,
         ]);
-
-        if ($lockedOrder->promo_code !== null) {
-            $this->decrementPromoUsage($lockedOrder->promo_code);
-        }
 
         return true;
     }
@@ -523,6 +433,7 @@ class OrderSlotService
 
         $lockedProducts = Product::query()
             ->whereIn('id', array_keys($qtyByProduct))
+            ->orderBy('id')
             ->lockForUpdate()
             ->get()
             ->keyBy('id');
@@ -550,22 +461,6 @@ class OrderSlotService
     }
 
     /**
-     * Decrement promo used_count safely without going below zero.
-     */
-    private function decrementPromoUsage(string $promoCode): void
-    {
-        /** @var Promo|null $promo */
-        $promo = Promo::query()
-            ->whereRaw('UPPER(code) = ?', [mb_strtoupper($promoCode)])
-            ->lockForUpdate()
-            ->first();
-
-        if ($promo !== null && (int) $promo->used_count > 0) {
-            $promo->decrement('used_count');
-        }
-    }
-
-    /**
      * Generate the next sequential order number for the current year.
      */
     private function nextOrderSequence(int $year): int
@@ -574,6 +469,7 @@ class OrderSlotService
         $latestCode = Order::query()
             ->where('order_code', 'like', $prefix.'%')
             ->orderByDesc('id')
+            ->lockForUpdate()
             ->value('order_code');
 
         if (is_string($latestCode) && preg_match('/-(\d+)$/', $latestCode, $matches) === 1) {

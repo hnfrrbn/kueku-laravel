@@ -20,7 +20,7 @@ export function registerStorefrontComponent(Alpine) {
         settings: config.settings || {},
         poCutoff: config.poCutoff || {},
         activeCategory: 'Semua',
-        categories: ['Semua', 'Brownies', 'Bolu Kukus', 'Bolu Pisang', 'Paket Hantaran'],
+        categories: ['Semua', 'Brownies', 'Bolu Kukus', 'Bolu Pisang'],
         mobileMenuOpen: false,
         openFaqIndex: 0,
 
@@ -33,7 +33,7 @@ export function registerStorefrontComponent(Alpine) {
         // Checkout form state
         customerName: '',
         customerPhone: '',
-        deliveryMethod: 'Kurir Instan',
+        deliveryMethod: 'Ambil di Rumah',
         deliveryDate: '',
         deliverySession: 'Pagi 08.00-11.00',
         address: '',
@@ -41,13 +41,6 @@ export function registerStorefrontComponent(Alpine) {
         checkoutPaymentMethod: 'QRIS',
         submittingOrder: false,
         checkoutError: null,
-
-        // Promo state
-        promoInput: '',
-        appliedPromo: null,
-        promoDiscount: 0,
-        promoLoading: false,
-        promoError: null,
 
         // Variant modal state
         variantModalOpen: false,
@@ -82,6 +75,7 @@ export function registerStorefrontComponent(Alpine) {
 
         init() {
             this.loadCart();
+            this.reconcileCartWithProducts(false);
             this.loadLastCustomer();
             this.syncPoCutoff();
 
@@ -129,38 +123,12 @@ export function registerStorefrontComponent(Alpine) {
             return this.cart.reduce((sum, item) => sum + Number(item.unit_price) * Number(item.quantity), 0);
         },
 
-        get freeShippingMin() {
-            return Number(this.settings.free_shipping_min ?? 250000);
-        },
-
-        get courierFee() {
-            return Number(this.settings.courier_fee ?? 15000);
-        },
-
-        get freeShippingProgress() {
-            if (this.freeShippingMin <= 0) {
-                return 100;
-            }
-            return Math.min(100, Math.round((this.cartSubtotal / this.freeShippingMin) * 100));
-        },
-
-        get remainingForFreeShipping() {
-            return Math.max(0, this.freeShippingMin - this.cartSubtotal);
-        },
-
-        get qualifiesFreeShipping() {
-            return this.cartSubtotal >= this.freeShippingMin;
-        },
-
         get shippingCost() {
-            if (this.deliveryMethod === 'Ambil di Rumah' || this.qualifiesFreeShipping || this.cart.length === 0) {
-                return 0;
-            }
-            return this.courierFee;
+            return 0;
         },
 
         get finalTotal() {
-            return Math.max(0, this.cartSubtotal - this.promoDiscount + this.shippingCost);
+            return Math.max(0, this.cartSubtotal);
         },
 
         get liveCutoff() {
@@ -184,7 +152,7 @@ export function registerStorefrontComponent(Alpine) {
 
         get generalWaUrl() {
             return buildGeneralWhatsAppUrl(
-                'Halo Ibu Kueku! Saya ingin konsultasi pemesanan kue, paket hantaran, atau lokasi pickup.',
+                'Halo Ibu Kueku! Saya ingin konsultasi pemesanan Pre-Order kue atau lokasi pickup.',
                 this.settings.whatsapp_62 || this.settings.whatsapp_number
             );
         },
@@ -195,6 +163,15 @@ export function registerStorefrontComponent(Alpine) {
 
         formatDate(isoDate) {
             return formatIndonesianDate(isoDate);
+        },
+
+        handleImageError(event) {
+            const img = event?.target;
+            if (!img || img.dataset.fallbackApplied) {
+                return;
+            }
+            img.dataset.fallbackApplied = '1';
+            img.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 300'%3E%3Crect width='400' height='300' fill='%23F7EFE9'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' fill='%23B45309' font-family='sans-serif' font-size='20' font-weight='bold'%3EKueku Dapur Ibu%3C/text%3E%3C/svg%3E";
         },
 
         showToast(message) {
@@ -219,11 +196,15 @@ export function registerStorefrontComponent(Alpine) {
                 const data = await res.json();
                 if (Array.isArray(data.products)) {
                     this.products = data.products;
+                    this.reconcileCartWithProducts(true);
                     if (this.selectedProduct) {
                         const fresh = this.products.find((p) => p.id === this.selectedProduct.id);
                         if (fresh) {
                             this.selectedProduct = fresh;
                             this.clampModalQuantity();
+                        } else {
+                            this.variantModalOpen = false;
+                            this.selectedProduct = null;
                         }
                     }
                 }
@@ -370,7 +351,6 @@ export function registerStorefrontComponent(Alpine) {
             }
 
             this.saveCart();
-            this.revalidateActivePromo();
             this.variantModalOpen = false;
             this.showToast(`${qty}× ${this.selectedProduct.name} masuk keranjang.`);
         },
@@ -402,7 +382,7 @@ export function registerStorefrontComponent(Alpine) {
                     return;
                 }
                 const parsed = JSON.parse(raw);
-                if (parsed?.customer_name && parsed?.customer_phone && parsed?.address) {
+                if (parsed?.customer_name && parsed?.customer_phone) {
                     this.lastCustomer = parsed;
                 }
             } catch {
@@ -416,18 +396,41 @@ export function registerStorefrontComponent(Alpine) {
             }
             this.customerName = this.lastCustomer.customer_name;
             this.customerPhone = this.lastCustomer.customer_phone;
-            this.address = this.lastCustomer.address;
-            this.deliveryMethod = this.lastCustomer.delivery_method === 'Ambil di Rumah'
-                ? 'Ambil di Rumah'
-                : 'Kurir Instan';
+            this.address = this.lastCustomer.address || '';
+            this.deliveryMethod = 'Ambil di Rumah';
             this.autoFilledNotice = true;
             this.checkoutError = null;
-            if (this.appliedPromo?.code === 'KUEBARU') {
-                this.revalidateActivePromo();
-            }
             window.setTimeout(() => {
                 this.autoFilledNotice = false;
             }, 2200);
+        },
+
+        reconcileCartWithProducts(notifyUser = false) {
+            if (!Array.isArray(this.cart) || this.cart.length === 0) {
+                return;
+            }
+            let changed = false;
+            const cleaned = [];
+            for (const item of this.cart) {
+                const live = this.products.find((p) => p.id === item.product_id);
+                if (!live || !live.is_active || Number(live.remaining_slot || 0) <= 0) {
+                    changed = true;
+                    continue;
+                }
+                const maxSlot = Math.max(0, Number(live.remaining_slot || 0));
+                if (item.quantity > maxSlot) {
+                    item.quantity = maxSlot;
+                    changed = true;
+                }
+                cleaned.push(item);
+            }
+            if (changed) {
+                this.cart = cleaned;
+                this.saveCart();
+                if (notifyUser) {
+                    this.showToast('Sebagian menu di keranjang sudah tidak aktif / habis sehingga diperbarui otomatis.');
+                }
+            }
         },
 
         cartItemMinOrder(item) {
@@ -437,7 +440,10 @@ export function registerStorefrontComponent(Alpine) {
 
         cartItemMaxSlot(item) {
             const live = this.products.find((p) => p.id === item.product_id);
-            return Math.max(0, Number(live?.remaining_slot ?? 99));
+            if (!live || !live.is_active) {
+                return 0;
+            }
+            return Math.max(0, Number(live.remaining_slot ?? 0));
         },
 
         canDecreaseCartItem(item) {
@@ -461,85 +467,16 @@ export function registerStorefrontComponent(Alpine) {
             }
             target.quantity += delta;
             this.saveCart();
-            this.revalidateActivePromo();
         },
 
         removeCartItem(cartItemId) {
             this.cart = this.cart.filter((i) => i.cart_item_id !== cartItemId);
             this.saveCart();
-            this.revalidateActivePromo();
         },
 
         clearCart() {
             this.cart = [];
             this.saveCart();
-            this.removePromo();
-        },
-
-        setDeliveryMethod(method) {
-            this.deliveryMethod = method;
-            if (method === 'Ambil di Rumah' && !this.address.trim()) {
-                this.address = 'Ambil langsung di Dapur Ibu Kueku';
-            } else if (method === 'Kurir Instan' && this.address.trim() === 'Ambil langsung di Dapur Ibu Kueku') {
-                this.address = '';
-            }
-        },
-
-        async applyPromo(codeOverride = null) {
-            const code = String(codeOverride ?? this.promoInput).trim().toUpperCase();
-            if (!code) {
-                this.promoError = 'Masukkan kode promo terlebih dahulu.';
-                return;
-            }
-            this.promoLoading = true;
-            this.promoError = null;
-            try {
-                const res = await fetch('/api/promos/validate', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        Accept: 'application/json',
-                        'X-CSRF-TOKEN': getCsrfToken(),
-                    },
-                    body: JSON.stringify({
-                        code,
-                        subtotal: this.cartSubtotal,
-                        customer_phone: this.customerPhone,
-                    }),
-                });
-                const data = await res.json();
-                if (!res.ok || !data.valid) {
-                    this.appliedPromo = null;
-                    this.promoDiscount = 0;
-                    this.promoError = data.error || 'Kode promo tidak valid.';
-                    return;
-                }
-                this.appliedPromo = data.promo;
-                this.promoDiscount = Number(data.discount_amount || 0);
-                this.promoInput = data.promo.code;
-            } catch {
-                this.promoError = 'Gagal memeriksa kode promo.';
-            } finally {
-                this.promoLoading = false;
-            }
-        },
-
-        async revalidateActivePromo() {
-            if (!this.appliedPromo?.code) {
-                return;
-            }
-            if (this.cartSubtotal <= 0) {
-                this.removePromo();
-                return;
-            }
-            await this.applyPromo(this.appliedPromo.code);
-        },
-
-        removePromo() {
-            this.appliedPromo = null;
-            this.promoDiscount = 0;
-            this.promoInput = '';
-            this.promoError = null;
         },
 
         async submitOrder() {
@@ -549,11 +486,7 @@ export function registerStorefrontComponent(Alpine) {
                 return;
             }
             if (!this.deliveryDate || this.deliveryDate < this.liveCutoff.minDeliveryDate) {
-                this.checkoutError = `Tanggal pengiriman paling cepat tersedia mulai ${formatIndonesianDate(this.liveCutoff.minDeliveryDate)}.`;
-                return;
-            }
-            if (!this.address.trim()) {
-                this.checkoutError = 'Isi alamat pengiriman atau keterangan ambil di rumah.';
+                this.checkoutError = `Tanggal pengambilan paling cepat tersedia mulai ${formatIndonesianDate(this.liveCutoff.minDeliveryDate)}.`;
                 return;
             }
 
@@ -569,13 +502,12 @@ export function registerStorefrontComponent(Alpine) {
                     body: JSON.stringify({
                         customer_name: this.customerName.trim(),
                         customer_phone: this.customerPhone.trim(),
-                        delivery_method: this.deliveryMethod,
+                        delivery_method: 'Ambil di Rumah',
                         delivery_date: this.deliveryDate,
                         delivery_session: this.deliverySession,
-                        address: this.address.trim(),
+                        address: this.address.trim() || 'Ambil langsung di Dapur Ibu Kueku',
                         greeting_card: this.greetingCard.trim(),
                         payment_method: this.checkoutPaymentMethod,
-                        promo_code: this.appliedPromo?.code || '',
                         items: this.cart.map((item) => ({
                             product_id: item.product_id,
                             variant_id: item.variant_id,
@@ -713,7 +645,8 @@ export function registerStorefrontComponent(Alpine) {
             return buildOrderWhatsAppUrl(
                 this.activeOrder,
                 label,
-                this.settings.whatsapp_62 || this.settings.whatsapp_number
+                this.settings.whatsapp_62 || this.settings.whatsapp_number,
+                this.settings.pickup_address || ''
             );
         },
 
@@ -750,6 +683,7 @@ export function registerStorefrontComponent(Alpine) {
             try {
                 const res = await fetch(`/api/orders/${encodeURIComponent(this.activeOrder.order_code)}/confirm-wa`, {
                     method: 'POST',
+                    keepalive: true,
                     headers: {
                         'Content-Type': 'application/json',
                         Accept: 'application/json',
@@ -799,7 +733,7 @@ export function registerStorefrontComponent(Alpine) {
                 const url = URL.createObjectURL(blob);
                 const link = document.createElement('a');
                 link.href = url;
-                link.download = 'QRIS-Kueku.jpeg';
+                link.download = 'QRIS-Kueku-Dapur-Ibu.jpeg';
                 document.body.appendChild(link);
                 link.click();
                 link.remove();

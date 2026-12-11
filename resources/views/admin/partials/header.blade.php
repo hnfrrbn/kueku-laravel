@@ -61,7 +61,7 @@
                 @click="openSettingsModal()"
                 class="inline-flex items-center gap-1.5 rounded-full border border-[#E5D3C3] bg-[#FDF8F5] px-4 py-2 text-xs font-bold text-[#3E2723] transition-colors hover:border-[#D97706] hover:bg-[#FEF3C7] sm:text-sm"
             >
-                <span>Pengaturan &amp; Promo</span>
+                <span>Pengaturan Toko</span>
             </button>
         </div>
 

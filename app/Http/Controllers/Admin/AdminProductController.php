@@ -17,20 +17,33 @@ class AdminProductController extends Controller
     public function uploadImage(Request $request): JsonResponse
     {
         $request->validate([
-            'image' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ], [
             'image.required' => 'Pilih file gambar terlebih dahulu.',
             'image.image' => 'File harus berupa gambar valid.',
-            'image.max' => 'Ukuran gambar maksimal 5MB.',
+            'image.mimes' => 'Format gambar harus JPG, JPEG, PNG, atau WEBP.',
+            'image.max' => 'Ukuran gambar maksimal 2MB.',
         ]);
 
         $file = $request->file('image');
+        $originalLower = strtolower($file->getClientOriginalName());
+        if (preg_match('/\.(php\d*|phtml|phar|exe|sh|html?|js)\b/i', $originalLower) === 1 || @getimagesize($file->getRealPath()) === false) {
+            return response()->json([
+                'error' => 'File tidak valid atau mengandung ekstensi berbahaya.',
+            ], 422);
+        }
+
         $targetDir = public_path('images/products');
         File::ensureDirectoryExists($targetDir);
 
-        $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
-        $base = Str::slug(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME)) ?: 'kue';
-        $filename = time().'-'.substr($base, 0, 24).'.'.$ext;
+        $guessedExt = strtolower((string) ($file->guessExtension() ?: $file->getClientOriginalExtension()));
+        $safeExt = match ($guessedExt) {
+            'jpeg', 'jpg' => 'jpg',
+            'png' => 'png',
+            'webp' => 'webp',
+            default => 'jpg',
+        };
+        $filename = Str::random(32).'.'.$safeExt;
         $file->move($targetDir, $filename);
 
         return response()->json([
@@ -121,7 +134,7 @@ class AdminProductController extends Controller
             'image' => trim((string) ($validated['image'] ?? '')) ?: '/images/fudgy-brownies-sekat.jpg',
             'badge' => trim((string) ($validated['badge'] ?? '')) ?: null,
             'original_price' => $validated['original_price'] ?? null,
-            'is_bundle' => (bool) ($validated['is_bundle'] ?? ($validated['category'] === 'Paket Hantaran')),
+            'is_bundle' => false,
             'variants' => $variants,
             'toppings' => $toppings,
             'base_price' => $basePrice,
@@ -207,7 +220,7 @@ class AdminProductController extends Controller
             'image' => trim((string) ($validated['image'] ?? '')) ?: $product->image,
             'badge' => trim((string) ($validated['badge'] ?? '')) ?: null,
             'original_price' => $validated['original_price'] ?? null,
-            'is_bundle' => (bool) ($validated['is_bundle'] ?? $product->is_bundle),
+            'is_bundle' => false,
             'variants' => $variants,
             'toppings' => $toppings,
             'base_price' => $basePrice,

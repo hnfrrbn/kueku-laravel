@@ -7,7 +7,7 @@
                     Pilihan Kue Hangat Dapur Ibu
                 </h2>
                 <p class="mt-2 max-w-xl text-sm text-[#5D4037] sm:text-base">
-                    Pilih menu favorit Anda, sesuaikan ukuran loyang atau isi box serta topping kesukaan. Kuota slot diperbarui real-time dari MySQL.
+                    Seluruh kue diproduksi secara <strong>Pre-Order (PO H-1)</strong> dan dipanggang segar sesuai tanggal &amp; sesi pengambilan yang Anda pilih. Kuota slot diperbarui real-time dari MySQL.
                 </p>
             </div>
         </div>
@@ -29,7 +29,7 @@
                     </template>
                     <template x-if="!liveCutoff.isAfterCutoff">
                         <p>
-                            <strong>Info Pre-Order (PO):</strong> Pesan sebelum pukul <strong x-text="`${liveCutoff.cutoffDisplay} WIB`"></strong> untuk pengiriman/ambil paling cepat besok (<strong x-text="formatDate(liveCutoff.minDeliveryDate)"></strong>).
+                            <strong>Sistem Pre-Order (PO H-1):</strong> Kue dibuat segar sesuai pesanan (bukan ready stock) mengikuti tanggal &amp; sesi ambil pilihan Anda. Pesan sebelum pukul <strong x-text="`${liveCutoff.cutoffDisplay} WIB`"></strong> untuk pengambilan paling cepat besok (<strong x-text="formatDate(liveCutoff.minDeliveryDate)"></strong>).
                         </p>
                     </template>
                 </div>
@@ -37,12 +37,12 @@
             <span class="shrink-0 self-start rounded-full bg-white px-3 py-1 text-[11px] font-bold text-[#B45309] shadow-2xs sm:self-auto" x-text="`Cut-Off PO: ${liveCutoff.cutoffDisplay} WIB`"></span>
         </div>
 
-        <div class="mt-7 flex flex-wrap items-center gap-2">
+        <div class="kueku-no-scrollbar -mx-4 mt-6 flex flex-nowrap items-center gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:mt-7 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
             <template x-for="cat in categories" :key="cat">
                 <button
                     type="button"
                     @click="activeCategory = cat"
-                    class="rounded-full px-4 py-2 text-xs font-bold transition-all sm:text-sm"
+                    class="min-h-[40px] shrink-0 rounded-full px-4 py-2 text-xs font-bold whitespace-nowrap transition-all sm:text-sm"
                     :class="activeCategory === cat ? 'bg-[#3E2723] text-white shadow-sm' : 'border border-[#E5D3C3] bg-white text-[#5D4037] hover:border-[#D97706] hover:text-[#3E2723]'"
                     x-text="cat"
                 ></button>
@@ -57,6 +57,7 @@
                             :src="product.image"
                             :alt="product.name"
                             loading="lazy"
+                            x-on:error="handleImageError($event)"
                             class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                         >
 
@@ -100,7 +101,7 @@
                                 type="button"
                                 :disabled="!product.is_active || product.remaining_slot < product.min_order"
                                 @click="openProductModal(product)"
-                                class="inline-flex min-h-10 shrink-0 items-center justify-center rounded-full px-4 py-2 text-xs font-bold transition-all"
+                                class="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-full px-4 py-2 text-xs font-bold transition-all"
                                 :class="(!product.is_active || product.remaining_slot < product.min_order) ? 'cursor-not-allowed bg-[#E5D3C3] text-[#8D6E63]' : 'bg-[#3E2723] text-white hover:bg-[#D97706] active:scale-95'"
                                 x-text="(!product.is_active || product.remaining_slot < product.min_order) ? 'Habis' : 'Pilih Varian'"
                             ></button>

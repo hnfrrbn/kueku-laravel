@@ -9,53 +9,21 @@
 
         <div class="kueku-scroll flex-1 space-y-4 overflow-y-auto p-5">
             <div class="flex flex-wrap items-center justify-between gap-3">
-                <div class="inline-flex flex-wrap rounded-full border border-[#E5D3C3] bg-white p-1">
-                    <button
-                        type="button"
-                        @click="menuTab = 'all'"
-                        class="rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors"
-                        :class="menuTab === 'all' ? 'bg-[#3E2723] text-white' : 'text-[#5D4037] hover:bg-[#F7EFE9]'"
-                        x-text="`Semua Menu (${products.length})`"
-                    ></button>
-                    <button
-                        type="button"
-                        @click="menuTab = 'single'"
-                        class="rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors"
-                        :class="menuTab === 'single' ? 'bg-[#3E2723] text-white' : 'text-[#5D4037] hover:bg-[#F7EFE9]'"
-                        x-text="`Kue Satuan (${singleProductsCount})`"
-                    ></button>
-                    <button
-                        type="button"
-                        @click="menuTab = 'bundle'"
-                        class="rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors"
-                        :class="menuTab === 'bundle' ? 'bg-[#D97706] text-white' : 'text-[#B45309] hover:bg-[#FEF3C7]'"
-                        x-text="`Paket Hemat (${bundleProductsCount})`"
-                    ></button>
-                </div>
+                <p class="text-xs font-bold text-[#5D4037]" x-text="`Total ${products.length} menu kue satuan aktif/nonaktif`"></p>
 
-                <div class="flex flex-wrap items-center gap-2">
-                    <button x-show="menuTab === 'bundle'" x-cloak type="button" @click="openCreateProductForm(true)" class="rounded-full bg-[#D97706] px-4 py-2 text-xs font-bold text-white hover:bg-[#B45309]">
-                        + Tambah Paket Hemat
-                    </button>
-                    <button type="button" @click="openCreateProductForm(false)" class="rounded-full bg-[#1E7A44] px-4 py-2 text-xs font-bold text-white hover:bg-[#166035]">
-                        + Tambah Menu Kue
-                    </button>
-                </div>
+                <button type="button" @click="openCreateProductForm()" class="rounded-full bg-[#1E7A44] px-4 py-2 text-xs font-bold text-white hover:bg-[#166035]">
+                    + Tambah Menu Kue
+                </button>
             </div>
 
             <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <template x-for="product in filteredMenuProducts" :key="product.id">
-                    <div class="flex gap-3 rounded-2xl border bg-white p-3.5 shadow-2xs" :class="product.is_bundle ? 'border-[#D97706]/50 bg-[#FFFBF5]' : 'border-[#E5D3C3]'">
+                <template x-for="product in products" :key="product.id">
+                    <div class="flex gap-3 rounded-2xl border border-[#E5D3C3] bg-white p-3.5 shadow-2xs">
                         <img :src="product.image" :alt="product.name" class="h-20 w-20 shrink-0 rounded-xl object-cover">
                         <div class="min-w-0 flex-1">
                             <div class="flex items-start justify-between gap-2">
                                 <div class="min-w-0">
-                                    <div class="flex flex-wrap items-center gap-1.5">
-                                        <span class="text-[10px] font-extrabold tracking-wider text-[#B45309] uppercase" x-text="product.category"></span>
-                                        <template x-if="product.is_bundle">
-                                            <span class="rounded bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-extrabold text-[#B45309]">Paket Bundling</span>
-                                        </template>
-                                    </div>
+                                    <span class="text-[10px] font-extrabold tracking-wider text-[#B45309] uppercase" x-text="product.category"></span>
                                     <h3 class="font-display truncate text-sm font-bold text-[#3E2723]" x-text="product.name"></h3>
                                 </div>
                                 <span
@@ -74,7 +42,7 @@
                             </div>
 
                             <div class="mt-2.5 flex flex-wrap gap-1.5">
-                                <button type="button" @click="openEditProductForm(product)" class="rounded-lg bg-[#3E2723] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#D97706]" x-text="product.is_bundle ? 'Ubah Harga & Paket' : 'Edit'"></button>
+                                <button type="button" @click="openEditProductForm(product)" class="rounded-lg bg-[#3E2723] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#D97706]">Edit</button>
                                 <button type="button" @click="toggleProductActive(product)" class="rounded-lg border border-[#E5D3C3] bg-[#FDF8F5] px-2.5 py-1 text-[11px] font-bold text-[#3E2723]" x-text="product.is_active ? 'Nonaktifkan' : 'Aktifkan'"></button>
                                 <button type="button" @click="deleteProduct(product)" class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-bold text-red-700">Hapus</button>
                             </div>
@@ -107,7 +75,6 @@
                         <option value="Brownies">Brownies</option>
                         <option value="Bolu Kukus">Bolu Kukus</option>
                         <option value="Bolu Pisang">Bolu Pisang</option>
-                        <option value="Paket Hantaran">Paket Hantaran</option>
                     </select>
                 </div>
             </div>
@@ -148,10 +115,6 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-4">
-                <label class="flex items-center gap-2 text-xs font-bold text-[#3E2723]">
-                    <input type="checkbox" x-model="productForm.is_bundle" class="h-4 w-4 rounded">
-                    <span>Tampilkan di Seksi Paket Hemat</span>
-                </label>
                 <label class="flex items-center gap-2 text-xs font-bold text-[#3E2723]">
                     <input type="checkbox" x-model="productForm.is_active" class="h-4 w-4 rounded">
                     <span>Menu Aktif</span>
@@ -214,19 +177,19 @@
     </div>
 </div>
 
-<!-- 7. Modal Pengaturan Toko & Promo -->
+<!-- 7. Modal Pengaturan Toko -->
 <div x-show="settingsModalOpen" x-cloak class="fixed inset-0 z-40 flex items-end justify-center p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true">
     <div class="fixed inset-0 bg-[#261714]/65" @click="settingsModalOpen = false" aria-hidden="true"></div>
-    <div class="animate-modal-pop relative z-10 flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-t-3xl border border-[#E5D3C3] bg-[#FDF8F5] shadow-2xl sm:rounded-3xl" @click.stop>
+    <div class="animate-modal-pop relative z-10 flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-[#E5D3C3] bg-[#FDF8F5] shadow-2xl sm:rounded-3xl" @click.stop>
         <div class="flex items-center justify-between border-b border-[#E5D3C3] bg-[#3E2723] px-5 py-3.5 text-[#FDF8F5]">
-            <h2 class="font-display text-lg font-bold sm:text-xl">Pengaturan Toko (WA, SeaBank, QRIS) &amp; Kode Promo</h2>
+            <h2 class="font-display text-lg font-bold sm:text-xl">Pengaturan Toko (WA, SeaBank, QRIS &amp; PO)</h2>
             <button type="button" @click="settingsModalOpen = false" class="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 hover:bg-white/25">✕</button>
         </div>
 
-        <div class="kueku-scroll grid flex-1 grid-cols-1 gap-6 overflow-y-auto p-5 lg:grid-cols-12">
+        <div class="kueku-scroll flex-1 overflow-y-auto p-5">
             <!-- Pengaturan Toko -->
-            <div class="space-y-4 rounded-2xl border border-[#E5D3C3] bg-white p-4 lg:col-span-6">
-                <h3 class="font-display text-base font-bold text-[#3E2723]">Pengaturan Pembayaran, WA &amp; PO</h3>
+            <div class="space-y-4 rounded-2xl border border-[#E5D3C3] bg-white p-5">
+                <h3 class="font-display text-base font-bold text-[#3E2723]">Pengaturan Pembayaran, WA &amp; Jam Cut-Off PO</h3>
 
                 <form @submit.prevent="saveSettings()" class="space-y-3 text-xs">
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -238,6 +201,11 @@
                             <label class="mb-1 block font-bold">Jam Cut-Off PO (WIB)</label>
                             <input type="text" required x-model="settingsForm.po_cutoff_hour" placeholder="20:00" class="w-full rounded-xl border border-[#E5D3C3] px-3 py-2">
                         </div>
+                    </div>
+
+                    <div>
+                        <label class="mb-1 block font-bold">Alamat / Lokasi Ambil (Self-Pickup)</label>
+                        <textarea rows="2" required x-model="settingsForm.pickup_address" placeholder="Alamat lengkap titik ambil Dapur Ibu Kueku" class="w-full rounded-xl border border-[#E5D3C3] px-3 py-2"></textarea>
                     </div>
 
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -252,17 +220,6 @@
                         <div>
                             <label class="mb-1 block font-bold">Atas Nama</label>
                             <input type="text" required x-model="settingsForm.bank_holder" class="w-full rounded-xl border border-[#E5D3C3] px-3 py-2">
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div>
-                            <label class="mb-1 block font-bold">Min. Gratis Ongkir (Rp)</label>
-                            <input type="number" min="0" required x-model.number="settingsForm.free_shipping_min" class="w-full rounded-xl border border-[#E5D3C3] px-3 py-2">
-                        </div>
-                        <div>
-                            <label class="mb-1 block font-bold">Ongkir Kurir Instan (Rp)</label>
-                            <input type="number" min="0" required x-model.number="settingsForm.courier_fee" class="w-full rounded-xl border border-[#E5D3C3] px-3 py-2">
                         </div>
                     </div>
 
@@ -310,57 +267,6 @@
                     <template x-if="passwordError"><p class="font-bold text-red-700" x-text="passwordError"></p></template>
                     <button type="submit" class="rounded-full border border-[#3E2723] px-4 py-1.5 font-bold text-[#3E2723] hover:bg-[#3E2723] hover:text-white">Perbarui Sandi</button>
                 </form>
-            </div>
-
-            <!-- Kelola Kode Promo -->
-            <div class="space-y-4 rounded-2xl border border-[#E5D3C3] bg-white p-4 lg:col-span-6">
-                <h3 class="font-display text-base font-bold text-[#3E2723]">Kelola Kode Promo</h3>
-
-                <form @submit.prevent="createPromo()" class="space-y-2.5 rounded-2xl border border-[#E5D3C3] bg-[#FDF8F5] p-3.5 text-xs">
-                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        <input type="text" required x-model="promoForm.code" placeholder="Kode Promo (mis: LEBARAN20)" class="rounded-xl border border-[#E5D3C3] bg-white px-3 py-2 font-bold uppercase">
-                        <select x-model="promoForm.type" class="rounded-xl border border-[#E5D3C3] bg-white px-3 py-2 font-bold">
-                            <option value="percent">Persentase (%)</option>
-                            <option value="fixed">Nominal Potongan (Rp)</option>
-                        </select>
-                    </div>
-                    <input type="text" required x-model="promoForm.description" placeholder="Deskripsi promo..." class="w-full rounded-xl border border-[#E5D3C3] bg-white px-3 py-2">
-                    <div class="grid grid-cols-3 gap-2">
-                        <div>
-                            <label class="mb-0.5 block text-[10px] font-bold">Nilai</label>
-                            <input type="number" min="1" required x-model.number="promoForm.value" class="w-full rounded-xl border border-[#E5D3C3] bg-white px-2.5 py-1.5">
-                        </div>
-                        <div>
-                            <label class="mb-0.5 block text-[10px] font-bold">Min. Belanja</label>
-                            <input type="number" min="0" x-model.number="promoForm.min_purchase" class="w-full rounded-xl border border-[#E5D3C3] bg-white px-2.5 py-1.5">
-                        </div>
-                        <div>
-                            <label class="mb-0.5 block text-[10px] font-bold">Maks. Diskon</label>
-                            <input type="number" min="0" x-model.number="promoForm.max_discount" placeholder="Opsional" class="w-full rounded-xl border border-[#E5D3C3] bg-white px-2.5 py-1.5">
-                        </div>
-                    </div>
-                    <template x-if="promoError"><p class="font-bold text-red-700" x-text="promoError"></p></template>
-                    <button type="submit" :disabled="promoSaving" class="w-full rounded-full bg-[#1E7A44] py-2 font-bold text-white hover:bg-[#166035]">+ Tambah Kode Promo</button>
-                </form>
-
-                <div class="space-y-2">
-                    <template x-for="promo in promos" :key="promo.id">
-                        <div class="flex items-center justify-between gap-3 rounded-2xl border border-[#E5D3C3] bg-[#FDF8F5] p-3 text-xs">
-                            <div>
-                                <div class="flex items-center gap-2">
-                                    <span class="rounded-md bg-[#3E2723] px-2 py-0.5 font-mono font-bold text-white" x-text="promo.code"></span>
-                                    <span class="font-bold text-[#B45309]" x-text="promo.type === 'percent' ? `${promo.value}%` : formatRupiah(promo.value)"></span>
-                                    <span class="text-[11px] text-[#8D6E63]" x-text="`Dipakai: ${promo.used_count}×`"></span>
-                                </div>
-                                <p class="mt-1 text-[#5D4037]" x-text="promo.description"></p>
-                            </div>
-                            <div class="flex shrink-0 items-center gap-1.5">
-                                <button type="button" @click="togglePromo(promo)" class="rounded-lg border px-2.5 py-1 font-bold" :class="promo.is_active ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-gray-300 bg-gray-100 text-gray-600'" x-text="promo.is_active ? 'Aktif' : 'Nonaktif'"></button>
-                                <button type="button" @click="deletePromo(promo)" class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 font-bold text-red-700">Hapus</button>
-                            </div>
-                        </div>
-                    </template>
-                </div>
             </div>
         </div>
     </div>

@@ -8,8 +8,8 @@
 >
     <div class="fixed inset-0 bg-[#261714]/65 backdrop-blur-[2px]" @click="closePaymentModal()" aria-hidden="true"></div>
 
-    <div class="animate-modal-pop relative z-10 flex max-h-[94vh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl border border-[#E5D3C3] bg-[#FDF8F5] shadow-2xl sm:rounded-3xl" @click.stop>
-        <div class="flex items-start justify-between gap-3 border-b border-[#E5D3C3] bg-gradient-to-r from-[#3E2723] to-[#5D4037] px-5 py-4 text-[#FDF8F5]">
+    <div class="animate-modal-pop relative z-10 flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl border border-[#E5D3C3] bg-[#FDF8F5] shadow-2xl sm:rounded-3xl" @click.stop>
+        <div class="flex shrink-0 items-start justify-between gap-3 border-b border-[#E5D3C3] bg-gradient-to-r from-[#3E2723] to-[#5D4037] px-4 py-3.5 text-[#FDF8F5] sm:px-5 sm:py-4">
             <div>
                 <span class="inline-flex items-center gap-1.5 rounded-full bg-[#D97706] px-2.5 py-0.5 text-[11px] font-bold text-white" x-text="isOrderExpiredOrCancelled ? 'Pesanan Dibatalkan Otomatis' : (isOrderConfirmedByBuyer ? 'Konfirmasi Terkirim' : 'Pesanan Berhasil Dibuat')"></span>
                 <h2 id="payment-modal-title" class="font-display mt-1.5 text-xl font-bold sm:text-2xl">Instruksi Pembayaran</h2>
@@ -20,7 +20,7 @@
             </button>
         </div>
 
-        <div class="kueku-scroll flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
+        <div class="kueku-scroll min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain p-4 sm:space-y-4 sm:p-6">
             <!-- 30-Minute Countdown / Confirmed / Expired Banner -->
             <template x-if="isOrderExpiredOrCancelled">
                 <div class="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
@@ -74,10 +74,14 @@
                     </div>
                 </div>
 
-                <p class="mt-2.5 border-t border-[#D97706]/20 pt-2 text-xs text-[#5D4037]">
-                    Jadwal: <strong x-text="formatDate(activeOrder?.delivery_date)"></strong>
-                    (<span x-text="activeOrder?.delivery_session"></span>) • <span x-text="activeOrder?.delivery_method"></span>
-                </p>
+                <div class="mt-2.5 space-y-1 border-t border-[#D97706]/20 pt-2 text-xs text-[#5D4037]">
+                    <p>
+                        <strong>(Pre-Order)</strong> Jadwal Ambil: <strong x-text="formatDate(activeOrder?.delivery_date)"></strong>
+                        (<span x-text="activeOrder?.delivery_session"></span>)
+                    </p>
+                    <p>Metode: <strong>Ambil di Rumah (Self-Pickup)</strong> • Ongkir: <strong class="text-emerald-800">Gratis</strong></p>
+                    <p class="text-[11px]">Lokasi Ambil: <strong x-text="settings.pickup_address || 'Jl. Kemang Timur No. 48, Jakarta Selatan'"></strong></p>
+                </div>
             </div>
 
             <!-- ONLY QRIS & SeaBank Tabs -->
@@ -100,19 +104,19 @@
                     </div>
 
                     <template x-if="paymentTab === 'qris'">
-                        <div class="flex flex-col items-center rounded-2xl border border-[#E5D3C3] bg-white p-5 text-center shadow-xs">
+                        <div class="flex flex-col items-center rounded-2xl border border-[#E5D3C3] bg-white p-4 text-center shadow-xs sm:p-5">
                             <p class="text-xs font-bold text-[#3E2723] sm:text-sm">
                                 Merchant: <span x-text="settings.qris_merchant_name"></span> • NMID:
                                 <span class="font-mono text-[#B45309]" x-text="settings.qris_nmid"></span>
                             </p>
 
-                            <div class="my-4 w-full max-w-xs overflow-hidden rounded-2xl border border-[#E5D3C3] bg-white p-3 shadow-xs">
+                            <div class="my-3 flex w-full max-w-xs items-center justify-center overflow-hidden rounded-2xl border border-[#E5D3C3] bg-white p-2.5 shadow-xs">
                                 <img
                                     x-show="!qrisImageError"
                                     :src="settings.qris_image || '/images/qris-kueku.jpeg'"
                                     alt="QRIS Pembayaran Kueku"
                                     x-on:error="qrisImageError = true"
-                                    class="mx-auto h-auto w-full rounded-xl object-contain"
+                                    class="mx-auto max-h-[38dvh] w-auto max-w-full rounded-xl object-contain sm:max-h-72"
                                 >
                                 <div x-show="qrisImageError" x-cloak class="rounded-xl bg-[#F7EFE9] px-4 py-10 text-center">
                                     <p class="text-xs font-bold text-[#3E2723]">Gambar QRIS belum ditemukan</p>
@@ -120,15 +124,18 @@
                                 </div>
                             </div>
 
-                            <button
-                                type="button"
-                                @click="downloadQris()"
-                                class="inline-flex items-center justify-center gap-2 rounded-full bg-[#3E2723] px-5 py-2.5 text-xs font-bold text-white shadow-xs transition-colors hover:bg-[#D97706] sm:text-sm"
+                            <a
+                                :href="settings.qris_image || '/images/qris-kueku.jpeg'"
+                                download="QRIS-Kueku-Dapur-Ibu.jpeg"
+                                class="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#3E2723] px-5 py-2.5 text-xs font-bold text-white shadow-xs transition-colors hover:bg-[#D97706] sm:w-auto sm:text-sm"
                             >
-                                <span>Simpan / Unduh Gambar QRIS</span>
-                            </button>
+                                <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" x2="12" y1="15" y2="3" />
+                                </svg>
+                                <span>Simpan / Unduh QRIS</span>
+                            </a>
 
-                            <p class="mt-3 text-xs leading-relaxed text-[#5D4037]">
+                            <p class="mt-2.5 text-xs leading-relaxed text-[#5D4037]">
                                 Scan menggunakan e-wallet atau aplikasi mobile banking apa saja sesuai nominal
                                 <strong class="text-[#3E2723]" x-text="formatRupiah(activeOrder?.total_amount)"></strong>.
                             </p>
@@ -167,7 +174,7 @@
             </template>
         </div>
 
-        <div class="flex flex-col gap-2.5 border-t border-[#E5D3C3] bg-[#F7EFE9] px-5 py-4 sm:flex-row">
+        <div class="flex shrink-0 flex-col gap-2.5 border-t border-[#E5D3C3] bg-[#F7EFE9] px-4 py-3.5 sm:flex-row sm:px-5 sm:py-4">
             <template x-if="!isOrderExpiredOrCancelled">
                 <div class="flex w-full flex-col gap-2.5 sm:flex-row">
                     <a
@@ -175,7 +182,7 @@
                         target="_blank"
                         rel="noopener noreferrer"
                         @click="confirmPaymentViaWhatsApp()"
-                        class="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-[#1E7A44] px-5 py-2.5 text-center text-sm font-bold text-white shadow-sm hover:bg-[#166035]"
+                        class="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-full bg-[#1E7A44] px-4 py-2.5 text-center text-sm font-bold text-white shadow-sm hover:bg-[#166035]"
                     >
                         <span>Kirim Bukti &amp; Konfirmasi via WhatsApp</span>
                     </a>
@@ -186,7 +193,7 @@
                         x-cloak
                         type="button"
                         @click="const code = activeOrder.order_code; closePaymentModal(); openTrackModal(code)"
-                        class="flex min-h-12 items-center justify-center gap-1.5 rounded-full border border-[#3E2723]/25 bg-white px-5 py-2.5 text-sm font-bold text-[#3E2723] hover:border-[#D97706] hover:bg-[#FDF8F5]"
+                        class="flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-[#3E2723]/25 bg-white px-5 py-2.5 text-sm font-bold text-[#3E2723] hover:border-[#D97706] hover:bg-[#FDF8F5]"
                     >
                         <span>Lacak Pesanan</span>
                     </button>

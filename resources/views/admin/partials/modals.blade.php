@@ -107,7 +107,7 @@
 
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
-                    <label class="mb-1 block text-xs font-bold text-[#3E2723]">Tanggal Kirim/Ambil *</label>
+                    <label class="mb-1 block text-xs font-bold text-[#3E2723]">Tanggal Pengambilan *</label>
                     <input type="date" required x-model="manualForm.delivery_date" class="w-full rounded-xl border border-[#E5D3C3] bg-white px-3 py-2 text-sm text-[#3E2723]">
                 </div>
                 <div>
@@ -118,17 +118,16 @@
                     </select>
                 </div>
                 <div>
-                    <label class="mb-1 block text-xs font-bold text-[#3E2723]">Pengambilan</label>
-                    <select x-model="manualForm.delivery_method" @change="onManualDeliveryMethodChange()" class="w-full rounded-xl border border-[#E5D3C3] bg-white px-3 py-2 text-sm text-[#3E2723]">
-                        <option value="Ambil di Rumah">Ambil di Rumah</option>
-                        <option value="Kurir Instan">Kurir Instan</option>
-                    </select>
+                    <label class="mb-1 block text-xs font-bold text-[#3E2723]">Metode Pengambilan</label>
+                    <div class="flex h-[38px] items-center rounded-xl border border-[#E5D3C3] bg-[#F7EFE9] px-3 text-xs font-bold text-[#3E2723]">
+                        Ambil di Rumah (Self-Pickup — Gratis)
+                    </div>
                 </div>
             </div>
 
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                    <label class="mb-1 block text-xs font-bold text-[#3E2723]">Alamat / Keterangan Ambil</label>
+                    <label class="mb-1 block text-xs font-bold text-[#3E2723]">Catatan Pengambilan / Jam Ambil (Opsional)</label>
                     <input type="text" x-model="manualForm.address" class="w-full rounded-xl border border-[#E5D3C3] bg-white px-3 py-2 text-sm text-[#3E2723]">
                 </div>
                 <div class="grid grid-cols-2 gap-2">
@@ -149,15 +148,9 @@
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                    <label class="mb-1 block text-xs font-bold text-[#3E2723]">Kartu Ucapan (Opsional)</label>
-                    <input type="text" x-model="manualForm.greeting_card" placeholder="Ucapan..." class="w-full rounded-xl border border-[#E5D3C3] bg-white px-3 py-2 text-sm text-[#3E2723]">
-                </div>
-                <div>
-                    <label class="mb-1 block text-xs font-bold text-[#3E2723]">Kode Promo (Opsional)</label>
-                    <input type="text" x-model="manualForm.promo_code" placeholder="Contoh: KUEBARU" class="w-full rounded-xl border border-[#E5D3C3] bg-white px-3 py-2 text-sm uppercase text-[#3E2723]">
-                </div>
+            <div>
+                <label class="mb-1 block text-xs font-bold text-[#3E2723]">Kartu Ucapan (Opsional)</label>
+                <input type="text" x-model="manualForm.greeting_card" placeholder="Ucapan..." class="w-full rounded-xl border border-[#E5D3C3] bg-white px-3 py-2 text-sm text-[#3E2723]">
             </div>
 
             <div class="flex items-center justify-between rounded-2xl border border-[#E5D3C3] bg-white px-4 py-3 text-sm">
@@ -184,7 +177,7 @@
         <div class="flex items-center justify-between border-b border-[#E5D3C3] bg-[#3E2723] px-5 py-3.5 text-[#FDF8F5]">
             <div>
                 <h2 class="font-display text-lg font-bold sm:text-xl">Rekap Dapur (Kue Harus Dipanggang / Dikukus)</h2>
-                <p class="text-[11px] text-[#EFE3D8]">Pesanan Paket Hemat otomatis dipecah menjadi rincian kue satuan</p>
+                <p class="text-[11px] text-[#EFE3D8]">Daftar kue Pre-Order (PO) aktif yang perlu disiapkan dapur per jadwal</p>
             </div>
             <button type="button" @click="recapModalOpen = false" aria-label="Tutup rekap dapur" class="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 hover:bg-white/25">✕</button>
         </div>
@@ -192,13 +185,13 @@
         <div id="printable-kitchen-recap" class="kueku-scroll flex-1 space-y-4 overflow-y-auto p-5">
             <div class="hidden border-b-2 border-[#3E2723] pb-2 print:block">
                 <p class="font-display text-xl font-extrabold text-[#3E2723]">KUEKU • DAPUR IBU — REKAP PRODUKSI DAPUR</p>
-                <p class="text-xs text-[#5D4037]">Rincian jumlah masing-masing kue satuan yang harus diproduksi (termasuk pecahan Paket Hemat)</p>
+                <p class="text-xs text-[#5D4037]">Rincian jumlah masing-masing kue yang harus diproduksi per jadwal pengambilan</p>
             </div>
 
             <template x-for="block in [
-                { title: `Hari Ini (${summary.today_date_label || '-'})`, items: kitchenPrep.today || [], bundles: kitchenPrep.today_bundles || [], cls: 'bg-white border-[#E5D3C3]' },
-                { title: `Besok (${summary.tomorrow_date_label || '-'})`, items: kitchenPrep.tomorrow || [], bundles: kitchenPrep.tomorrow_bundles || [], cls: 'bg-[#FEF3C7]/45 border-[#D97706]/35' },
-                { title: `Lusa (${summary.day_after_date_label || '-'})`, items: kitchenPrep.day_after_tomorrow || [], bundles: kitchenPrep.day_after_bundles || [], cls: 'bg-white border-[#E5D3C3]' }
+                { title: `Hari Ini (${summary.today_date_label || '-'})`, items: kitchenPrep.today || [], cls: 'bg-white border-[#E5D3C3]' },
+                { title: `Besok (${summary.tomorrow_date_label || '-'})`, items: kitchenPrep.tomorrow || [], cls: 'bg-[#FEF3C7]/45 border-[#D97706]/35' },
+                { title: `Lusa (${summary.day_after_date_label || '-'})`, items: kitchenPrep.day_after_tomorrow || [], cls: 'bg-white border-[#E5D3C3]' }
             ]" :key="block.title">
                 <div class="rounded-2xl border p-4" :class="block.cls">
                     <div class="flex items-center justify-between">
@@ -217,25 +210,11 @@
                                     <span class="font-semibold">
                                         • <span x-text="`${item.total_quantity}× ${item.product_name}`"></span>
                                         <span class="font-normal text-[#5D4037]" x-text="`(${item.variant_name} - ${item.topping_name})`"></span>
-                                        <template x-if="item.from_bundle_quantity > 0">
-                                            <span class="ml-1 inline-block rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold text-[#B45309]" x-text="`termasuk ${item.from_bundle_quantity}× dr Paket Hemat`"></span>
-                                        </template>
                                     </span>
                                     <span class="text-xs font-bold text-[#B45309]" x-text="`Pagi ${item.morning_quantity} • Sore ${item.afternoon_quantity}`"></span>
                                 </li>
                             </template>
                         </ul>
-                    </template>
-
-                    <template x-if="block.bundles && block.bundles.length > 0">
-                        <div class="mt-3 rounded-xl border border-[#D97706]/30 bg-white/90 px-3 py-2">
-                            <p class="text-[11px] font-extrabold tracking-wide text-[#B45309] uppercase">Pengemasan Paket Hemat:</p>
-                            <div class="mt-1 flex flex-wrap gap-1.5">
-                                <template x-for="(b, bIdx) in block.bundles" :key="bIdx">
-                                    <span class="rounded-lg bg-[#FEF3C7] px-2.5 py-1 text-[11px] font-bold text-[#3E2723]" x-text="`${b.total_quantity}× ${b.product_name} (${b.variant_name})`"></span>
-                                </template>
-                            </div>
-                        </div>
                     </template>
                 </div>
             </template>
@@ -273,8 +252,8 @@
 
             <div class="mt-3 space-y-1 border-b border-[#E5D3C3] pb-3 text-xs">
                 <p><strong>Penerima:</strong> <span x-text="`${printLabelOrder?.customer_name} (${printLabelOrder?.customer_phone})`"></span></p>
-                <p><strong>Jadwal:</strong> <span x-text="`${printLabelOrder?.delivery_date_label || ''} • ${printLabelOrder?.delivery_session || ''}`"></span></p>
-                <p><strong>Alamat / Pickup:</strong> <span x-text="printLabelOrder?.address"></span></p>
+                <p><strong>Jadwal Ambil:</strong> <span x-text="`${printLabelOrder?.delivery_date_label || ''} • ${printLabelOrder?.delivery_session || ''}`"></span></p>
+                <p><strong>Catatan Ambil:</strong> <span x-text="printLabelOrder?.address"></span></p>
             </div>
 
             <div class="mt-3">
@@ -339,72 +318,90 @@
 
             <div class="overflow-hidden rounded-2xl border border-[#E5D3C3] bg-white">
                 <template x-if="reportsTab === 'Harian'">
-                    <table class="w-full border-collapse text-left text-xs sm:text-sm">
-                        <thead class="border-b border-[#E5D3C3] bg-[#F7EFE9] text-[11px] font-extrabold text-[#5D4037] uppercase">
-                            <tr class="divide-x divide-[#E5D3C3]">
-                                <th class="px-4 py-2.5">Tanggal</th>
-                                <th class="px-4 py-2.5 text-right">Jumlah Pesanan</th>
-                                <th class="px-4 py-2.5 text-right">Kue Terjual</th>
-                                <th class="px-4 py-2.5 text-right">Penghasilan</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-[#E5D3C3]">
-                            <template x-for="row in (reports.daily || [])" :key="row.date">
+                    <div class="overflow-x-auto">
+                        <table class="w-full border-collapse text-left text-xs sm:text-sm">
+                            <thead class="border-b border-[#E5D3C3] bg-[#F7EFE9] text-[11px] font-extrabold text-[#5D4037] uppercase">
                                 <tr class="divide-x divide-[#E5D3C3]">
-                                    <td class="px-4 py-2.5 font-bold" x-text="row.date_label"></td>
-                                    <td class="px-4 py-2.5 text-right tabular-nums" x-text="row.order_count"></td>
-                                    <td class="px-4 py-2.5 text-right tabular-nums" x-text="row.items_sold"></td>
-                                    <td class="px-4 py-2.5 text-right font-extrabold tabular-nums" x-text="formatRupiah(row.revenue)"></td>
+                                    <th class="px-4 py-2.5">Tanggal Ambil</th>
+                                    <th class="px-4 py-2.5 text-right">Pesanan</th>
+                                    <th class="px-4 py-2.5 text-right">Kue Terjual</th>
+                                    <th class="px-4 py-2.5 text-right">QRIS</th>
+                                    <th class="px-4 py-2.5 text-right">Transfer</th>
+                                    <th class="px-4 py-2.5 text-right">Total Penghasilan</th>
                                 </tr>
-                            </template>
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody class="divide-y divide-[#E5D3C3]">
+                                <template x-for="row in (reports.daily || [])" :key="row.date">
+                                    <tr class="divide-x divide-[#E5D3C3]">
+                                        <td class="px-4 py-2.5 font-bold" x-text="row.date_label"></td>
+                                        <td class="px-4 py-2.5 text-right tabular-nums" x-text="row.order_count"></td>
+                                        <td class="px-4 py-2.5 text-right tabular-nums" x-text="row.items_sold"></td>
+                                        <td class="px-4 py-2.5 text-right font-semibold text-amber-800 tabular-nums" x-text="formatRupiah(row.qris_revenue ?? 0)"></td>
+                                        <td class="px-4 py-2.5 text-right font-semibold text-sky-800 tabular-nums" x-text="formatRupiah(row.transfer_revenue ?? 0)"></td>
+                                        <td class="px-4 py-2.5 text-right font-extrabold tabular-nums" x-text="formatRupiah(row.revenue)"></td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
                 </template>
 
                 <template x-if="reportsTab === 'Bulanan'">
-                    <table class="w-full border-collapse text-left text-xs sm:text-sm">
-                        <thead class="border-b border-[#E5D3C3] bg-[#F7EFE9] text-[11px] font-extrabold text-[#5D4037] uppercase">
-                            <tr class="divide-x divide-[#E5D3C3]">
-                                <th class="px-4 py-2.5">Bulan</th>
-                                <th class="px-4 py-2.5 text-right">Jumlah Pesanan</th>
-                                <th class="px-4 py-2.5 text-right">Kue Terjual</th>
-                                <th class="px-4 py-2.5 text-right">Penghasilan</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-[#E5D3C3]">
-                            <template x-for="row in (reports.monthly || [])" :key="row.month">
+                    <div class="overflow-x-auto">
+                        <table class="w-full border-collapse text-left text-xs sm:text-sm">
+                            <thead class="border-b border-[#E5D3C3] bg-[#F7EFE9] text-[11px] font-extrabold text-[#5D4037] uppercase">
                                 <tr class="divide-x divide-[#E5D3C3]">
-                                    <td class="px-4 py-2.5 font-bold" x-text="row.month_label"></td>
-                                    <td class="px-4 py-2.5 text-right tabular-nums" x-text="row.order_count"></td>
-                                    <td class="px-4 py-2.5 text-right tabular-nums" x-text="row.items_sold"></td>
-                                    <td class="px-4 py-2.5 text-right font-extrabold tabular-nums" x-text="formatRupiah(row.revenue)"></td>
+                                    <th class="px-4 py-2.5">Bulan</th>
+                                    <th class="px-4 py-2.5 text-right">Pesanan</th>
+                                    <th class="px-4 py-2.5 text-right">Kue Terjual</th>
+                                    <th class="px-4 py-2.5 text-right">QRIS</th>
+                                    <th class="px-4 py-2.5 text-right">Transfer</th>
+                                    <th class="px-4 py-2.5 text-right">Total Penghasilan</th>
                                 </tr>
-                            </template>
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody class="divide-y divide-[#E5D3C3]">
+                                <template x-for="row in (reports.monthly || [])" :key="row.month">
+                                    <tr class="divide-x divide-[#E5D3C3]">
+                                        <td class="px-4 py-2.5 font-bold" x-text="row.month_label"></td>
+                                        <td class="px-4 py-2.5 text-right tabular-nums" x-text="row.order_count"></td>
+                                        <td class="px-4 py-2.5 text-right tabular-nums" x-text="row.items_sold"></td>
+                                        <td class="px-4 py-2.5 text-right font-semibold text-amber-800 tabular-nums" x-text="formatRupiah(row.qris_revenue ?? 0)"></td>
+                                        <td class="px-4 py-2.5 text-right font-semibold text-sky-800 tabular-nums" x-text="formatRupiah(row.transfer_revenue ?? 0)"></td>
+                                        <td class="px-4 py-2.5 text-right font-extrabold tabular-nums" x-text="formatRupiah(row.revenue)"></td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
                 </template>
 
                 <template x-if="reportsTab === 'Tahunan'">
-                    <table class="w-full border-collapse text-left text-xs sm:text-sm">
-                        <thead class="border-b border-[#E5D3C3] bg-[#F7EFE9] text-[11px] font-extrabold text-[#5D4037] uppercase">
-                            <tr class="divide-x divide-[#E5D3C3]">
-                                <th class="px-4 py-2.5">Tahun</th>
-                                <th class="px-4 py-2.5 text-right">Jumlah Pesanan</th>
-                                <th class="px-4 py-2.5 text-right">Kue Terjual</th>
-                                <th class="px-4 py-2.5 text-right">Penghasilan</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-[#E5D3C3]">
-                            <template x-for="row in (reports.yearly || [])" :key="row.year">
+                    <div class="overflow-x-auto">
+                        <table class="w-full border-collapse text-left text-xs sm:text-sm">
+                            <thead class="border-b border-[#E5D3C3] bg-[#F7EFE9] text-[11px] font-extrabold text-[#5D4037] uppercase">
                                 <tr class="divide-x divide-[#E5D3C3]">
-                                    <td class="px-4 py-2.5 font-bold" x-text="row.year"></td>
-                                    <td class="px-4 py-2.5 text-right tabular-nums" x-text="row.order_count"></td>
-                                    <td class="px-4 py-2.5 text-right tabular-nums" x-text="row.items_sold"></td>
-                                    <td class="px-4 py-2.5 text-right font-extrabold tabular-nums" x-text="formatRupiah(row.revenue)"></td>
+                                    <th class="px-4 py-2.5">Tahun</th>
+                                    <th class="px-4 py-2.5 text-right">Pesanan</th>
+                                    <th class="px-4 py-2.5 text-right">Kue Terjual</th>
+                                    <th class="px-4 py-2.5 text-right">QRIS</th>
+                                    <th class="px-4 py-2.5 text-right">Transfer</th>
+                                    <th class="px-4 py-2.5 text-right">Total Penghasilan</th>
                                 </tr>
-                            </template>
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody class="divide-y divide-[#E5D3C3]">
+                                <template x-for="row in (reports.yearly || [])" :key="row.year">
+                                    <tr class="divide-x divide-[#E5D3C3]">
+                                        <td class="px-4 py-2.5 font-bold" x-text="row.year"></td>
+                                        <td class="px-4 py-2.5 text-right tabular-nums" x-text="row.order_count"></td>
+                                        <td class="px-4 py-2.5 text-right tabular-nums" x-text="row.items_sold"></td>
+                                        <td class="px-4 py-2.5 text-right font-semibold text-amber-800 tabular-nums" x-text="formatRupiah(row.qris_revenue ?? 0)"></td>
+                                        <td class="px-4 py-2.5 text-right font-semibold text-sky-800 tabular-nums" x-text="formatRupiah(row.transfer_revenue ?? 0)"></td>
+                                        <td class="px-4 py-2.5 text-right font-extrabold tabular-nums" x-text="formatRupiah(row.revenue)"></td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
                 </template>
 
                 <template x-if="reportsTab === 'Detail Pesanan'">
@@ -413,9 +410,10 @@
                             <thead class="border-b border-[#E5D3C3] bg-[#F7EFE9] text-[11px] font-extrabold text-[#5D4037] uppercase">
                                 <tr class="divide-x divide-[#E5D3C3]">
                                     <th class="px-3 py-2.5">Kode</th>
-                                    <th class="px-3 py-2.5">Tanggal</th>
-                                    <th class="px-3 py-2.5">Pembeli</th>
+                                    <th class="px-3 py-2.5">Tanggal Ambil</th>
+                                    <th class="px-3 py-2.5">Pemesan</th>
                                     <th class="px-3 py-2.5">Detail Kue</th>
+                                    <th class="px-3 py-2.5">Metode</th>
                                     <th class="px-3 py-2.5">Status</th>
                                     <th class="px-3 py-2.5 text-right">Total</th>
                                 </tr>
@@ -424,9 +422,12 @@
                                 <template x-for="row in (reports.all_orders || [])" :key="row.order_code">
                                     <tr class="divide-x divide-[#E5D3C3]">
                                         <td class="whitespace-nowrap px-3 py-2 font-mono font-bold text-[#D97706]" x-text="row.order_code"></td>
-                                        <td class="whitespace-nowrap px-3 py-2" x-text="row.order_date_label"></td>
+                                        <td class="whitespace-nowrap px-3 py-2" x-text="row.delivery_date_label || row.order_date_label"></td>
                                         <td class="px-3 py-2 font-semibold" x-text="row.customer_name"></td>
                                         <td class="px-3 py-2" x-text="row.items_summary"></td>
+                                        <td class="whitespace-nowrap px-3 py-2">
+                                            <span class="inline-block rounded-full px-2 py-0.5 text-[10px] font-bold" :class="row.is_qris ? 'bg-amber-100 text-amber-900' : 'bg-sky-100 text-sky-900'" x-text="row.payment_method_label || row.payment_method"></span>
+                                        </td>
                                         <td class="whitespace-nowrap px-3 py-2" x-text="row.status"></td>
                                         <td class="whitespace-nowrap px-3 py-2 text-right font-bold tabular-nums" x-text="formatRupiah(row.total_amount)"></td>
                                     </tr>

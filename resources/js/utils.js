@@ -98,8 +98,9 @@ export function buildGeneralWhatsAppUrl(message, storeWhatsapp62) {
     return `https://wa.me/${waTarget}?text=${encodeURIComponent(message)}`;
 }
 
-export function buildOrderWhatsAppUrl(order, paymentLabel, storeWhatsapp62) {
+export function buildOrderWhatsAppUrl(order, paymentLabel, storeWhatsapp62, pickupAddress = '') {
     const waTarget = formatPhoneTo62(storeWhatsapp62);
+    const resolvedAddress = String(pickupAddress || '').trim() || 'Jl. Kemang Timur No. 48, Kel. Bangka, Kec. Mampang Prapatan, Jakarta Selatan 12730';
     const itemLines = (order.items || [])
         .map((item) => {
             const noteStr = item.note ? ` [Catatan: ${item.note}]` : '';
@@ -108,15 +109,17 @@ export function buildOrderWhatsAppUrl(order, paymentLabel, storeWhatsapp62) {
         .join('\n');
 
     const lines = [
-        'Halo Ibu Kueku! Saya ingin mengirim bukti pembayaran untuk pesanan:',
+        'Halo Ibu Kueku! Saya ingin mengirim bukti pembayaran untuk pesanan (Pre-Order):',
         '',
         `*Kode Pesanan:* ${order.order_code}`,
         `*Nama:* ${order.customer_name}`,
         `*Metode Bayar:* ${paymentLabel}`,
         `*Total Tagihan:* ${formatRupiah(order.total_amount)}`,
-        `*Jadwal:* ${formatIndonesianDate(order.delivery_date)} (${order.delivery_session})`,
-        `*Pengambilan:* ${order.delivery_method}`,
-        `*Alamat / Catatan:* ${order.address}`,
+        `*Jadwal (Pre-Order):* ${formatIndonesianDate(order.delivery_date)} (${order.delivery_session})`,
+        '*Metode:* Ambil di Rumah (Self-Pickup)',
+        `*Lokasi Ambil:* ${resolvedAddress}`,
+        '*Ongkir:* Gratis',
+        `*Catatan Ambil:* ${order.address || 'Ambil langsung di Dapur Ibu Kueku'}`,
         '',
         '*Rincian Kue:*',
         itemLines,

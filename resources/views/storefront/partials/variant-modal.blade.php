@@ -8,9 +8,9 @@
 >
     <div class="fixed inset-0 bg-[#261714]/60 backdrop-blur-[2px]" @click="closeVariantModal()" aria-hidden="true"></div>
 
-    <div class="animate-modal-pop relative z-10 flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl border border-[#E5D3C3] bg-[#FDF8F5] shadow-2xl sm:rounded-3xl" @click.stop>
-        <div class="relative h-48 shrink-0 bg-[#F7EFE9] sm:h-56">
-            <img :src="selectedProduct?.image" :alt="selectedProduct?.name" class="h-full w-full object-cover">
+    <div class="animate-modal-pop relative z-10 flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl border border-[#E5D3C3] bg-[#FDF8F5] shadow-2xl sm:rounded-3xl" @click.stop>
+        <div class="relative h-40 shrink-0 bg-[#F7EFE9] sm:h-52">
+            <img :src="selectedProduct?.image" :alt="selectedProduct?.name" x-on:error="handleImageError($event)" class="h-full w-full object-cover">
             <button
                 type="button"
                 @click="closeVariantModal()"
@@ -26,7 +26,7 @@
             </div>
         </div>
 
-        <div class="kueku-scroll flex-1 space-y-5 overflow-y-auto p-5 sm:p-6">
+        <div class="kueku-scroll min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-4 sm:p-6">
             <div>
                 <h2 id="variant-modal-title" class="font-display text-2xl font-bold text-[#3E2723]" x-text="selectedProduct?.name"></h2>
                 <p class="mt-1.5 text-sm leading-relaxed text-[#5D4037]" x-text="selectedProduct?.description"></p>
@@ -36,6 +36,9 @@
                         <span class="rounded-xl bg-[#FEF3C7] px-3 py-1.5 text-xs font-bold text-[#B45309]" x-text="`Minimal pesan ${modalMinOrder}`"></span>
                     </template>
                 </div>
+                <p class="mt-3 rounded-xl border border-[#D97706]/30 bg-[#FEF3C7]/45 px-3 py-2 text-xs leading-relaxed font-medium text-[#5D4037]">
+                    <strong class="text-[#3E2723]">Pre-Order (PO H-1):</strong> Kue diproduksi segar dari oven sesuai tanggal &amp; sesi pengambilan yang Anda pilih saat checkout (Ambil di Rumah — Self-Pickup).
+                </p>
             </div>
 
             <div>
@@ -98,12 +101,12 @@
                     rows="2"
                     x-model="modalNote"
                     placeholder="Contoh: Panggang agak garing, potong kecil-kecil, atau pisahkan keju"
-                    class="w-full rounded-2xl border border-[#E5D3C3] bg-white px-3.5 py-2.5 text-sm text-[#3E2723] placeholder-[#8D6E63]/70 focus:border-[#D97706] focus:outline-none"
+                    class="w-full rounded-2xl border border-[#E5D3C3] bg-white px-3.5 py-2.5 text-base text-[#3E2723] placeholder-[#8D6E63]/70 focus:border-[#D97706] focus:outline-none sm:text-sm"
                 ></textarea>
             </div>
         </div>
 
-        <div class="space-y-2.5 border-t border-[#E5D3C3] bg-[#F7EFE9] px-5 py-4 sm:px-6">
+        <div class="shrink-0 space-y-2.5 border-t border-[#E5D3C3] bg-[#F7EFE9] px-4 py-3.5 sm:px-6 sm:py-4">
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span class="inline-flex items-center rounded-full bg-[#FEF3C7] px-3 py-1 font-bold text-[#B45309]" x-text="`Min. pesan: ${modalMinOrder} • Maks. tersedia: ${modalRemainingSlot}`"></span>
                 <template x-if="modalAlreadyInCart > 0">
@@ -142,7 +145,7 @@
                     type="button"
                     :disabled="!modalCanAdd"
                     @click="addSelectedToCart()"
-                    class="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-[#D97706] px-5 py-2.5 text-sm font-bold text-white shadow-md transition-all hover:bg-[#B45309] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#E5D3C3] disabled:text-[#8D6E63]"
+                    class="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full bg-[#D97706] px-5 py-2.5 text-sm font-bold text-white shadow-md transition-all hover:bg-[#B45309] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#E5D3C3] disabled:text-[#8D6E63]"
                     x-text="modalCanAdd ? `Tambah • ${formatRupiah(modalLineTotal)}` : (modalRemainingSlot === 0 || !selectedProduct?.is_active ? 'Habis' : 'Kuota Tidak Mencukupi')"
                 ></button>
             </div>

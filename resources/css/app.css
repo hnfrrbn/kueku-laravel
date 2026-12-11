@@ -42,6 +42,15 @@ body {
     border-radius: 9999px;
 }
 
+.kueku-no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}
+
+.kueku-no-scrollbar::-webkit-scrollbar {
+    display: none;
+}
+
 @keyframes modalPop {
     from {
         opacity: 0;

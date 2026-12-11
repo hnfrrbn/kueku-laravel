@@ -19,6 +19,7 @@ class StoreSetting extends Model
         'qris_merchant_name',
         'qris_nmid',
         'po_cutoff_hour',
+        'pickup_address',
         'free_shipping_min',
         'courier_fee',
     ];
@@ -53,6 +54,7 @@ class StoreSetting extends Model
             'qris_merchant_name' => 'Kueku Dapur Ibu',
             'qris_nmid' => 'ID1026618653335',
             'po_cutoff_hour' => '20:00',
+            'pickup_address' => 'Jl. Kemang Timur No. 48, Kel. Bangka, Kec. Mampang Prapatan, Jakarta Selatan 12730',
             'free_shipping_min' => 250000,
             'courier_fee' => 15000,
         ]);
@@ -140,6 +142,7 @@ class StoreSetting extends Model
             'qris_merchant_name' => $this->qris_merchant_name ?: 'Kueku Dapur Ibu',
             'qris_nmid' => $this->qris_nmid ?: 'ID1026618653335',
             'po_cutoff_hour' => $this->po_cutoff_hour ?: '20:00',
+            'pickup_address' => $this->pickup_address ?: 'Jl. Kemang Timur No. 48, Kel. Bangka, Kec. Mampang Prapatan, Jakarta Selatan 12730',
             'free_shipping_min' => (int) $this->free_shipping_min,
             'courier_fee' => (int) $this->courier_fee,
         ];
