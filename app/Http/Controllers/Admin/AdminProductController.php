@@ -1,0 +1,242 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\Product;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
+
+class AdminProductController extends Controller
+{
+    /**
+     * Upload a product photo to public/images/products/.
+     */
+    public function uploadImage(Request $request): JsonResponse
+    {
+        $request->validate([
+            'image' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ], [
+            'image.required' => 'Pilih file gambar terlebih dahulu.',
+            'image.image' => 'File harus berupa gambar valid.',
+            'image.max' => 'Ukuran gambar maksimal 5MB.',
+        ]);
+
+        $file = $request->file('image');
+        $targetDir = public_path('images/products');
+        File::ensureDirectoryExists($targetDir);
+
+        $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
+        $base = Str::slug(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME)) ?: 'kue';
+        $filename = time().'-'.substr($base, 0, 24).'.'.$ext;
+        $file->move($targetDir, $filename);
+
+        return response()->json([
+            'url' => '/images/products/'.$filename,
+        ]);
+    }
+
+    /**
+     * Create a new cake product.
+     */
+    public function store(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:150'],
+            'category' => ['required', 'string', 'max:64'],
+            'description' => ['required', 'string'],
+            'portion_info' => ['nullable', 'string', 'max:150'],
+            'image' => ['nullable', 'string', 'max:255'],
+            'badge' => ['nullable', 'string', 'max:60'],
+            'original_price' => ['nullable', 'integer', 'min:0'],
+            'is_bundle' => ['boolean'],
+            'min_order' => ['required', 'integer', 'min:1'],
+            'daily_quota' => ['required', 'integer', 'min:1'],
+            'remaining_slot' => ['nullable', 'integer', 'min:0'],
+            'is_active' => ['boolean'],
+            'variants' => ['required', 'array', 'min:1'],
+            'variants.*.id' => ['nullable', 'string', 'max:64'],
+            'variants.*.label' => ['required', 'string', 'max:120'],
+            'variants.*.price' => ['required', 'integer', 'min:1000'],
+            'variants.*.portion' => ['nullable', 'string', 'max:120'],
+            'variants.*.components' => ['nullable', 'array'],
+            'toppings' => ['nullable', 'array'],
+            'toppings.*.name' => ['required', 'string', 'max:80'],
+            'toppings.*.extra_price' => ['required', 'integer', 'min:0'],
+        ]);
+
+        $variants = collect($validated['variants'])
+            ->map(static function (array $v, int $idx): array {
+                $id = (string) (($v['id'] ?? '') ?: Str::slug($v['label']).'-'.($idx + 1));
+                $row = [
+                    'id' => $id,
+                    'label' => trim($v['label']),
+                    'price' => (int) $v['price'],
+                    'portion' => trim((string) ($v['portion'] ?? '')),
+                ];
+
+                $components = $v['components'] ?? null;
+                if (is_array($components) && count($components) > 0) {
+                    $row['components'] = $components;
+                }
+
+                return $row;
+            })
+            ->values()
+            ->all();
+
+        $toppings = ! empty($validated['toppings'])
+            ? collect($validated['toppings'])
+                ->map(static fn (array $t): array => [
+                    'name' => trim($t['name']),
+                    'extra_price' => (int) $t['extra_price'],
+                ])
+                ->values()
+                ->all()
+            : [
+                ['name' => 'Original', 'extra_price' => 0],
+                ['name' => 'Keju Melimpah', 'extra_price' => 12000],
+                ['name' => 'Almond Panggang', 'extra_price' => 15000],
+                ['name' => 'Chocochips', 'extra_price' => 10000],
+                ['name' => 'Mix', 'extra_price' => 15000],
+            ];
+
+        $dailyQuota = max(1, (int) $validated['daily_quota']);
+        $remainingSlot = ($validated['remaining_slot'] ?? null) !== null
+            ? max(0, (int) $validated['remaining_slot'])
+            : $dailyQuota;
+
+        $basePrice = min(array_map(static fn (array $v): int => (int) $v['price'], $variants));
+        $slugBase = Str::slug($validated['name']) ?: 'kue-kueku';
+        $slug = $slugBase.'-'.substr((string) time(), -5);
+
+        $product = Product::query()->create([
+            'name' => trim($validated['name']),
+            'slug' => $slug,
+            'category' => trim($validated['category']),
+            'description' => trim($validated['description']),
+            'portion_info' => trim((string) ($validated['portion_info'] ?? '± 10–12 potong (4–6 orang)')),
+            'image' => trim((string) ($validated['image'] ?? '')) ?: '/images/fudgy-brownies-sekat.jpg',
+            'badge' => trim((string) ($validated['badge'] ?? '')) ?: null,
+            'original_price' => $validated['original_price'] ?? null,
+            'is_bundle' => (bool) ($validated['is_bundle'] ?? ($validated['category'] === 'Paket Hantaran')),
+            'variants' => $variants,
+            'toppings' => $toppings,
+            'base_price' => $basePrice,
+            'min_order' => max(1, (int) $validated['min_order']),
+            'daily_quota' => max($dailyQuota, $remainingSlot),
+            'remaining_slot' => $remainingSlot,
+            'is_active' => (bool) ($validated['is_active'] ?? true),
+        ]);
+
+        return response()->json(['product' => $product->toApiArray()], 201);
+    }
+
+    /**
+     * Update an existing cake product.
+     */
+    public function update(Request $request, Product $product): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:150'],
+            'category' => ['required', 'string', 'max:64'],
+            'description' => ['required', 'string'],
+            'portion_info' => ['nullable', 'string', 'max:150'],
+            'image' => ['nullable', 'string', 'max:255'],
+            'badge' => ['nullable', 'string', 'max:60'],
+            'original_price' => ['nullable', 'integer', 'min:0'],
+            'is_bundle' => ['boolean'],
+            'min_order' => ['required', 'integer', 'min:1'],
+            'daily_quota' => ['required', 'integer', 'min:1'],
+            'remaining_slot' => ['required', 'integer', 'min:0'],
+            'is_active' => ['boolean'],
+            'variants' => ['required', 'array', 'min:1'],
+            'variants.*.id' => ['nullable', 'string', 'max:64'],
+            'variants.*.label' => ['required', 'string', 'max:120'],
+            'variants.*.price' => ['required', 'integer', 'min:1000'],
+            'variants.*.portion' => ['nullable', 'string', 'max:120'],
+            'variants.*.components' => ['nullable', 'array'],
+            'toppings' => ['nullable', 'array'],
+            'toppings.*.name' => ['required', 'string', 'max:80'],
+            'toppings.*.extra_price' => ['required', 'integer', 'min:0'],
+        ]);
+
+        $existingVariantsById = collect($product->variants ?? [])->keyBy('id');
+
+        $variants = collect($validated['variants'])
+            ->map(static function (array $v, int $idx) use ($existingVariantsById): array {
+                $id = (string) (($v['id'] ?? '') ?: Str::slug($v['label']).'-'.($idx + 1));
+                $row = [
+                    'id' => $id,
+                    'label' => trim($v['label']),
+                    'price' => (int) $v['price'],
+                    'portion' => trim((string) ($v['portion'] ?? '')),
+                ];
+
+                $components = $v['components'] ?? ($existingVariantsById->get($id)['components'] ?? null);
+                if (is_array($components) && count($components) > 0) {
+                    $row['components'] = $components;
+                }
+
+                return $row;
+            })
+            ->values()
+            ->all();
+
+        $toppings = ! empty($validated['toppings'])
+            ? collect($validated['toppings'])
+                ->map(static fn (array $t): array => [
+                    'name' => trim($t['name']),
+                    'extra_price' => (int) $t['extra_price'],
+                ])
+                ->values()
+                ->all()
+            : ($product->toppings ?? []);
+
+        $remainingSlot = max(0, (int) $validated['remaining_slot']);
+        $dailyQuota = max(1, (int) $validated['daily_quota'], $remainingSlot);
+        $basePrice = min(array_map(static fn (array $v): int => (int) $v['price'], $variants));
+
+        $product->update([
+            'name' => trim($validated['name']),
+            'category' => trim($validated['category']),
+            'description' => trim($validated['description']),
+            'portion_info' => trim((string) ($validated['portion_info'] ?? $product->portion_info)),
+            'image' => trim((string) ($validated['image'] ?? '')) ?: $product->image,
+            'badge' => trim((string) ($validated['badge'] ?? '')) ?: null,
+            'original_price' => $validated['original_price'] ?? null,
+            'is_bundle' => (bool) ($validated['is_bundle'] ?? $product->is_bundle),
+            'variants' => $variants,
+            'toppings' => $toppings,
+            'base_price' => $basePrice,
+            'min_order' => max(1, (int) $validated['min_order']),
+            'daily_quota' => $dailyQuota,
+            'remaining_slot' => $remainingSlot,
+            'is_active' => (bool) ($validated['is_active'] ?? $product->is_active),
+        ]);
+
+        return response()->json(['product' => $product->fresh()->toApiArray()]);
+    }
+
+    /**
+     * Toggle active status of a cake product.
+     */
+    public function toggle(Product $product): JsonResponse
+    {
+        $product->update(['is_active' => ! $product->is_active]);
+
+        return response()->json(['product' => $product->fresh()->toApiArray()]);
+    }
+
+    /**
+     * Delete a cake product.
+     */
+    public function destroy(Product $product): JsonResponse
+    {
+        $product->delete();
+
+        return response()->json(['deleted' => true]);
+    }
+}
