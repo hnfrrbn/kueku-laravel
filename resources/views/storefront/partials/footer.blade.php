@@ -55,11 +55,21 @@
                 <div class="mt-4 space-y-2 text-sm leading-relaxed text-[#D7BFA6]">
                     <p class="font-semibold text-[#FDF8F5]" x-text="settings.pickup_address || 'Jl. Kemang Timur No. 48, Kel. Bangka, Kec. Mampang Prapatan, Jakarta Selatan 12730'"></p>
                     <p class="text-xs text-[#EFE3D8]">
-                        Ambil langsung sesuai sesi Pre-Order (PO) pilihan Anda tanpa biaya ongkos kirim.
+                        Diambil langsung oleh pelanggan sesuai tanggal &amp; sesi Pre-Order (PO) pilihan Anda.
                     </p>
-                    <p class="text-xs text-[#B39686]">
-                        Khusus layanan Pre-Order (PO) <strong class="text-[#FDF8F5]">Ambil di Rumah (Self-Pickup — Gratis)</strong> sesuai tanggal &amp; sesi pilihan Anda.
-                    </p>
+                    <div class="pt-1">
+                        <a
+                            :href="pickupMapsUrl"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#F59E0B]/50 bg-[#3E2723] px-3.5 py-1.5 text-xs font-bold text-[#F59E0B] transition-colors hover:bg-[#D97706] hover:text-white"
+                        >
+                            <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" /><circle cx="12" cy="10" r="3" />
+                            </svg>
+                            <span>Buka di Google Maps</span>
+                        </a>
+                    </div>
                 </div>
             </div>
 

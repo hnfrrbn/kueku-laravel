@@ -7,7 +7,7 @@
                     Pilihan Kue Hangat Dapur Ibu
                 </h2>
                 <p class="mt-2 max-w-xl text-sm text-[#5D4037] sm:text-base">
-                    Seluruh kue diproduksi secara <strong>Pre-Order (PO H-1)</strong> dan dipanggang segar sesuai tanggal &amp; sesi pengambilan yang Anda pilih. Kuota slot diperbarui real-time dari MySQL.
+                    Seluruh kue diproduksi secara <strong>Pre-Order (PO H-1)</strong> dan dipanggang segar sesuai tanggal &amp; sesi pengambilan yang Anda pilih. Kuota slot diperbarui secara real-time.
                 </p>
             </div>
         </div>

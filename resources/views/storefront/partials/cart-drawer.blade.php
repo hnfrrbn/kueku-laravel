@@ -138,6 +138,12 @@
                                     <p class="mt-0.5 text-[11px] text-[#5D4037]">
                                         <span x-text="settings.pickup_address || 'Jl. Kemang Timur No. 48, Jakarta Selatan'"></span> • Siap sesuai sesi PO pilihan Anda
                                     </p>
+                                    <a
+                                        :href="pickupMapsUrl"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-[#B45309] underline hover:text-[#3E2723]"
+                                    >Buka di Google Maps</a>
                                 </div>
                                 <span class="shrink-0 rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-800">Gratis</span>
                             </div>

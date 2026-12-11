@@ -47,8 +47,8 @@ class StorefrontController extends Controller
                 'answer' => 'Fudgy Brownies bertahan 5 hari di suhu ruang sejuk dan hingga 10 hari di kulkas dalam wadah kedap udara. Bolu Pisang Panggang bertahan 3–4 hari di suhu ruang atau 7 hari di kulkas. Untuk Bolu Kukus & Brownies Kukus yang sangat lembap, tahan 2 hari di suhu ruang dan 5 hari di kulkas.',
             ],
             [
-                'question' => 'Berapa minimal waktu Pre-Order (PO) sebelum kirim?',
-                'answer' => 'Minimal pemesanan adalah H-1 sebelum tanggal pengiriman/ambil karena seluruh adonan dipanggang dan dikukus segar sesuai antrean slot harian. Untuk pesanan di atas 10 box atau acara arisan besar, disarankan memesan H-2 agar slot dapur terjamin.',
+                'question' => 'Berapa minimal waktu Pre-Order (PO) sebelum pengambilan?',
+                'answer' => 'Minimal pemesanan adalah H-1 sebelum tanggal pengambilan karena seluruh adonan dipanggang dan dikukus segar sesuai antrean slot harian. Untuk pesanan di atas 10 box atau acara arisan besar, disarankan memesan H-2 agar slot dapur terjamin.',
             ],
             [
                 'question' => 'Bagaimana sistem pemesanan & pengambilannya?',

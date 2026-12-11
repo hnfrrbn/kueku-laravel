@@ -157,6 +157,18 @@ export function registerStorefrontComponent(Alpine) {
             );
         },
 
+        get pickupMapsUrl() {
+            const custom = String(this.settings.pickup_maps_url || '').trim();
+            if (custom && /^https?:\/\//i.test(custom)) {
+                return custom;
+            }
+            const addr = String(
+                this.settings.pickup_address
+                || 'Jl. Kemang Timur No. 48, Kel. Bangka, Kec. Mampang Prapatan, Jakarta Selatan 12730'
+            ).trim();
+            return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`;
+        },
+
         formatRupiah(value) {
             return formatRupiah(value);
         },

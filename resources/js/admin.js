@@ -796,6 +796,7 @@ export function registerAdminComponent(Alpine) {
                 qris_image: this.settings.qris_image || '/images/qris-kueku.jpeg',
                 po_cutoff_hour: this.settings.po_cutoff_hour || '20:00',
                 pickup_address: this.settings.pickup_address || 'Jl. Kemang Timur No. 48, Kel. Bangka, Kec. Mampang Prapatan, Jakarta Selatan 12730',
+                pickup_maps_url: this.settings.pickup_maps_url || '',
                 free_shipping_min: this.settings.free_shipping_min ?? 250000,
                 courier_fee: this.settings.courier_fee ?? 15000,
             };

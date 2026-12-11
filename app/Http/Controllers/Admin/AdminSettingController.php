@@ -27,6 +27,7 @@ class AdminSettingController extends Controller
             'qris_image' => ['nullable', 'string', 'max:255'],
             'po_cutoff_hour' => ['required', 'string', 'max:10'],
             'pickup_address' => ['nullable', 'string', 'max:500'],
+            'pickup_maps_url' => ['nullable', 'url:http,https', 'max:500'],
             'free_shipping_min' => ['required', 'integer', 'min:0'],
             'courier_fee' => ['required', 'integer', 'min:0'],
         ]);
@@ -38,6 +39,7 @@ class AdminSettingController extends Controller
         }
 
         $pickupAddress = trim((string) ($validated['pickup_address'] ?? ''));
+        $pickupMapsUrl = trim((string) ($validated['pickup_maps_url'] ?? ''));
 
         $settings->update([
             'whatsapp_number' => trim($validated['whatsapp_number']),
@@ -49,6 +51,7 @@ class AdminSettingController extends Controller
             'qris_image' => trim((string) ($validated['qris_image'] ?? '')) ?: $settings->qris_image,
             'po_cutoff_hour' => $cutoff,
             'pickup_address' => $pickupAddress !== '' ? $pickupAddress : ($settings->pickup_address ?: 'Jl. Kemang Timur No. 48, Kel. Bangka, Kec. Mampang Prapatan, Jakarta Selatan 12730'),
+            'pickup_maps_url' => $pickupMapsUrl !== '' ? $pickupMapsUrl : null,
             'free_shipping_min' => (int) $validated['free_shipping_min'],
             'courier_fee' => (int) $validated['courier_fee'],
         ]);

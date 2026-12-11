@@ -53,8 +53,15 @@ class KuekuFlowTest extends TestCase
         $response->assertSee('min-h-[44px]', false);
         $response->assertSee('kueku-no-scrollbar', false);
         $response->assertSee('download="QRIS-Kueku-Dapur-Ibu.jpeg"', false);
-        $response->assertSee('Simpan / Unduh QRIS');
+        $response->assertSee('Simpan Gambar QRIS');
+        $response->assertSee('max-h-48', false);
+        $response->assertSee('Kuota slot diperbarui secara real-time.');
+        $response->assertSee('Berapa minimal waktu Pre-Order (PO) sebelum pengambilan?');
+        $response->assertSee('Buka di Google Maps');
         $response->assertSee('text-base', false);
+        $response->assertDontSee('MySQL');
+        $response->assertDontSee('sebelum kirim?');
+        $response->assertDontSee('ongkos kirim');
         $response->assertDontSee('Paket Duet Brownies');
         $response->assertDontSee('Paket Hantaran');
         $response->assertDontSee('Paket Hemat');
@@ -345,14 +352,32 @@ class KuekuFlowTest extends TestCase
             'bank_holder' => 'Hanif R (Dapur Kueku)',
             'po_cutoff_hour' => '20:00',
             'pickup_address' => 'Jl. Kemang Utara No. 99, Jakarta Selatan',
+            'pickup_maps_url' => 'javascript:alert(1)',
+            'free_shipping_min' => 250000,
+            'courier_fee' => 15000,
+        ])->assertStatus(422);
+
+        $this->putJson('/admin/api/settings', [
+            'whatsapp_number' => '081384665386',
+            'bank_name' => 'SeaBank',
+            'bank_account' => '901448990161',
+            'bank_holder' => 'Hanif R (Dapur Kueku)',
+            'po_cutoff_hour' => '20:00',
+            'pickup_address' => 'Jl. Kemang Utara No. 99, Jakarta Selatan',
+            'pickup_maps_url' => 'https://maps.app.goo.gl/kuekuKemang',
             'free_shipping_min' => 250000,
             'courier_fee' => 15000,
         ])->assertOk()
-            ->assertJsonPath('settings.pickup_address', 'Jl. Kemang Utara No. 99, Jakarta Selatan');
+            ->assertJsonPath('settings.pickup_address', 'Jl. Kemang Utara No. 99, Jakarta Selatan')
+            ->assertJsonPath('settings.pickup_maps_url', 'https://maps.app.goo.gl/kuekuKemang');
 
         $this->get('/')
             ->assertOk()
             ->assertSee('Jl. Kemang Utara No. 99, Jakarta Selatan');
+
+        $this->getJson('/api/products')
+            ->assertOk()
+            ->assertJsonPath('settings.pickup_maps_url', 'https://maps.app.goo.gl/kuekuKemang');
     }
 
     public function test_admin_excel_export_builds_styled_4_sheet_reconciliation_workbook_with_formulas_and_chart(): void

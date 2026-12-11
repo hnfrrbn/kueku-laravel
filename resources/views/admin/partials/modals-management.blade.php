@@ -208,6 +208,11 @@
                         <textarea rows="2" required x-model="settingsForm.pickup_address" placeholder="Alamat lengkap titik ambil Dapur Ibu Kueku" class="w-full rounded-xl border border-[#E5D3C3] px-3 py-2"></textarea>
                     </div>
 
+                    <div>
+                        <label class="mb-1 block font-bold">Link Google Maps Lokasi Pickup (Opsional)</label>
+                        <input type="url" x-model="settingsForm.pickup_maps_url" placeholder="https://maps.app.goo.gl/... (kosongkan agar otomatis cari dari alamat)" class="w-full rounded-xl border border-[#E5D3C3] px-3 py-2">
+                    </div>
+
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <div>
                             <label class="mb-1 block font-bold">Nama Bank</label>
