@@ -28,6 +28,7 @@ class KuekuFlowTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->travelTo(CarbonImmutable::create(2026, 12, 11, 10, 0, 0, 'Asia/Jakarta'));
         Cache::flush();
         $this->seed(DatabaseSeeder::class);
     }
@@ -735,5 +736,148 @@ class KuekuFlowTest extends TestCase
         $notFound = $this->get('/halaman-tidak-ditemukan-xyz');
         $notFound->assertStatus(404);
         $notFound->assertSee('Halaman Tidak Ditemukan');
+    }
+
+    public function test_wib_timezone_operational_hours_and_manual_close_order_controls(): void
+    {
+        $this->assertSame('Asia/Jakarta', config('app.timezone'));
+        $envExample = file_get_contents(base_path('.env.example'));
+        $this->assertNotFalse($envExample);
+        $this->assertStringContainsString('APP_TIMEZONE=Asia/Jakarta', $envExample);
+
+        /** @var Product $product */
+        $product = Product::query()->where('slug', 'fudgy-brownies-shiny-crust-sekat')->firstOrFail();
+        $initialSlot = (int) $product->remaining_slot;
+        $ordersBefore = Order::query()->count();
+
+        $buildOrderPayload = function () use ($product): array {
+            $validDate = StoreSetting::current()->poCutoffInfo()['min_delivery_date'];
+
+            return [
+                'customer_name' => 'Pembeli Jam Operasional',
+                'customer_phone' => '081288899900',
+                'delivery_date' => $validDate,
+                'delivery_session' => 'Pagi 08.00-11.00',
+                'payment_method' => 'QRIS',
+                'items' => [
+                    [
+                        'product_id' => $product->id,
+                        'variant_id' => 'reguler-10',
+                        'topping_name' => 'Original',
+                        'quantity' => 1,
+                    ],
+                ],
+            ];
+        };
+
+        // 1. Before open_hour (06:59 WIB) -> blocked & Close Order banner shown
+        $this->travelTo(CarbonImmutable::create(2026, 12, 11, 6, 59, 0, 'Asia/Jakarta'));
+        $earlyPage = $this->get('/');
+        $earlyPage->assertOk()
+            ->assertSee('Maaf, pemesanan sedang tutup (Close Order). Order kembali dibuka pukul 07.00 WIB')
+            ->assertSee('Pemesanan Sedang Tutup');
+
+        $this->getJson('/api/products')
+            ->assertOk()
+            ->assertJsonPath('order_status.is_open', false)
+            ->assertJsonPath('order_status.is_outside_hours', true);
+
+        $earlyOrder = $this->postJson('/api/orders', $buildOrderPayload());
+        $earlyOrder->assertStatus(422)
+            ->assertJsonPath('order_status.is_open', false);
+        $this->assertStringContainsString('07.00 WIB', (string) $earlyOrder->json('error'));
+        $this->assertSame($ordersBefore, Order::query()->count());
+        $this->assertSame($initialSlot, (int) $product->fresh()->remaining_slot);
+
+        // 2. At / after close_hour (20:00 WIB & 22:45 WIB) -> blocked
+        foreach ([20, 22] as $closedHour) {
+            $this->travelTo(CarbonImmutable::create(2026, 12, 11, $closedHour, 0, 0, 'Asia/Jakarta'));
+            $lateOrder = $this->postJson('/api/orders', $buildOrderPayload());
+            $lateOrder->assertStatus(422)
+                ->assertJsonPath('order_status.close_reason', 'outside_hours');
+            $this->assertStringContainsString('Close Order', (string) $lateOrder->json('error'));
+        }
+        $this->assertSame($ordersBefore, Order::query()->count());
+
+        // 3. Inside operational hours (07:00 WIB) -> open & order accepted
+        $this->travelTo(CarbonImmutable::create(2026, 12, 11, 7, 0, 0, 'Asia/Jakarta'));
+        $openPage = $this->get('/');
+        $openPage->assertOk()
+            ->assertDontSee('Maaf, pemesanan sedang tutup (Close Order)');
+
+        $this->postJson('/api/orders', $buildOrderPayload())->assertCreated();
+        $ordersBefore++;
+
+        // 4. Manual Close Order switch by Admin during daytime (10:00 WIB)
+        $this->travelTo(CarbonImmutable::create(2026, 12, 11, 10, 0, 0, 'Asia/Jakarta'));
+        /** @var User $admin */
+        $admin = User::query()->where('email', 'admin@kueku.id')->firstOrFail();
+
+        $this->actingAs($admin)
+            ->patchJson('/admin/api/settings/store-status', ['is_store_open' => false])
+            ->assertOk()
+            ->assertJsonPath('settings.is_store_open', false)
+            ->assertJsonPath('order_status.is_open', false)
+            ->assertJsonPath('order_status.is_manual_closed', true);
+
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('Pemesanan Sedang Tutup Sementara (Close Order)')
+            ->assertSee('Pemesanan Sedang Tutup');
+
+        $manualClosedOrder = $this->postJson('/api/orders', $buildOrderPayload());
+        $manualClosedOrder->assertStatus(422)
+            ->assertJsonPath('order_status.is_manual_closed', true);
+        $this->assertStringContainsString('Close Order Manual', (string) $manualClosedOrder->json('error'));
+        $this->assertSame($ordersBefore, Order::query()->count());
+
+        // Admin manual order remains allowed even while storefront PO is closed manually
+        $manualPayload = $buildOrderPayload();
+        $manualPayload['initial_status'] = 'diproses';
+        $this->actingAs($admin)->postJson('/admin/api/orders', $manualPayload)->assertCreated();
+        $ordersBefore++;
+
+        // 5. Admin updates custom operational hours & re-opens store
+        $this->actingAs($admin)->putJson('/admin/api/settings', [
+            'whatsapp_number' => '081384665386',
+            'bank_name' => 'SeaBank',
+            'bank_account' => '901448990161',
+            'bank_holder' => 'Hanif R (Dapur Kueku)',
+            'po_cutoff_hour' => '20:00',
+            'is_store_open' => true,
+            'open_hour' => '18:00',
+            'close_hour' => '08:00',
+            'pickup_address' => 'Jl. Kemang Timur No. 48, Jakarta Selatan',
+            'free_shipping_min' => 250000,
+            'courier_fee' => 15000,
+        ])->assertStatus(422);
+
+        $this->actingAs($admin)->putJson('/admin/api/settings', [
+            'whatsapp_number' => '081384665386',
+            'bank_name' => 'SeaBank',
+            'bank_account' => '901448990161',
+            'bank_holder' => 'Hanif R (Dapur Kueku)',
+            'po_cutoff_hour' => '20:00',
+            'is_store_open' => true,
+            'open_hour' => '09:00',
+            'close_hour' => '17:00',
+            'pickup_address' => 'Jl. Kemang Timur No. 48, Jakarta Selatan',
+            'free_shipping_min' => 250000,
+            'courier_fee' => 15000,
+        ])->assertOk()
+            ->assertJsonPath('settings.is_store_open', true)
+            ->assertJsonPath('settings.open_hour', '09:00')
+            ->assertJsonPath('settings.close_hour', '17:00')
+            ->assertJsonPath('order_status.is_open', true);
+
+        // At 08:30 WIB, custom open_hour 09:00 rejects storefront order
+        $this->travelTo(CarbonImmutable::create(2026, 12, 11, 8, 30, 0, 'Asia/Jakarta'));
+        $customClosedOrder = $this->postJson('/api/orders', $buildOrderPayload());
+        $customClosedOrder->assertStatus(422);
+        $this->assertStringContainsString('09.00 WIB', (string) $customClosedOrder->json('error'));
+
+        // At 12:00 WIB, custom open_hour 09:00-17:00 accepts storefront order
+        $this->travelTo(CarbonImmutable::create(2026, 12, 11, 12, 0, 0, 'Asia/Jakarta'));
+        $this->postJson('/api/orders', $buildOrderPayload())->assertCreated();
     }
 }

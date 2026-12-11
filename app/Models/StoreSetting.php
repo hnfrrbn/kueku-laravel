@@ -19,6 +19,9 @@ class StoreSetting extends Model
         'qris_merchant_name',
         'qris_nmid',
         'po_cutoff_hour',
+        'is_store_open',
+        'open_hour',
+        'close_hour',
         'pickup_address',
         'pickup_maps_url',
         'free_shipping_min',
@@ -31,6 +34,7 @@ class StoreSetting extends Model
     protected function casts(): array
     {
         return [
+            'is_store_open' => 'boolean',
             'free_shipping_min' => 'integer',
             'courier_fee' => 'integer',
         ];
@@ -55,6 +59,9 @@ class StoreSetting extends Model
             'qris_merchant_name' => 'Kueku Dapur Ibu',
             'qris_nmid' => 'ID1026618653335',
             'po_cutoff_hour' => '20:00',
+            'is_store_open' => true,
+            'open_hour' => '07:00',
+            'close_hour' => '20:00',
             'pickup_address' => 'Jl. Kemang Timur No. 48, Kel. Bangka, Kec. Mampang Prapatan, Jakarta Selatan 12730',
             'pickup_maps_url' => null,
             'free_shipping_min' => 250000,
@@ -85,23 +92,120 @@ class StoreSetting extends Model
     }
 
     /**
+     * Parse an HH:MM string (or hour number) into normalized hour/minute parts.
+     *
+     * @return array{hour: int, minute: int, time: string, display: string}
+     */
+    public function parseHourMinute(?string $rawValue, int $defaultHour, int $defaultMinute = 0): array
+    {
+        $raw = trim((string) $rawValue);
+        if ($raw !== '' && preg_match('/^(\d{1,2})(?::(\d{2}))?(?::\d{2})?$/', $raw, $matches) === 1) {
+            $hour = max(0, min(23, (int) $matches[1]));
+            $minute = isset($matches[2]) ? max(0, min(59, (int) $matches[2])) : 0;
+        } else {
+            $hour = $defaultHour;
+            $minute = $defaultMinute;
+        }
+
+        return [
+            'hour' => $hour,
+            'minute' => $minute,
+            'time' => sprintf('%02d:%02d', $hour, $minute),
+            'display' => sprintf('%02d.%02d', $hour, $minute),
+        ];
+    }
+
+    /**
      * Parse PO cutoff hour string (e.g. "20:00") into [hour, minute].
      *
      * @return array{hour: int, minute: int}
      */
     public function cutoffParts(): array
     {
-        $raw = trim((string) $this->po_cutoff_hour);
-        if (preg_match('/^(\d{1,2}):(\d{2})$/', $raw, $matches) === 1) {
-            $hour = max(0, min(23, (int) $matches[1]));
-            $minute = max(0, min(59, (int) $matches[2]));
+        $parts = $this->parseHourMinute($this->po_cutoff_hour, 20, 0);
 
-            return ['hour' => $hour, 'minute' => $minute];
+        return ['hour' => $parts['hour'], 'minute' => $parts['minute']];
+    }
+
+    /**
+     * Compute active storefront order operational state in Asia/Jakarta (WIB).
+     *
+     * @return array{
+     *     is_open: bool,
+     *     is_store_open: bool,
+     *     is_manual_closed: bool,
+     *     is_outside_hours: bool,
+     *     close_reason: string|null,
+     *     open_hour: string,
+     *     open_hour_display: string,
+     *     close_hour: string,
+     *     close_hour_display: string,
+     *     operational_hours_label: string,
+     *     current_time_wib: string,
+     *     banner_title: string|null,
+     *     banner_message: string|null,
+     *     rejection_message: string|null,
+     * }
+     */
+    public function orderOperationalInfo(?CarbonImmutable $now = null): array
+    {
+        $nowWib = ($now ?? CarbonImmutable::now('Asia/Jakarta'))->timezone('Asia/Jakarta');
+        $openParts = $this->parseHourMinute($this->open_hour, 7, 0);
+        $closeParts = $this->parseHourMinute($this->close_hour, 20, 0);
+
+        $nowMinutes = ($nowWib->hour * 60) + $nowWib->minute;
+        $openMinutes = ($openParts['hour'] * 60) + $openParts['minute'];
+        $closeMinutes = ($closeParts['hour'] * 60) + $closeParts['minute'];
+
+        $isWithinHours = $nowMinutes >= $openMinutes && $nowMinutes < $closeMinutes;
+        $isStoreOpenFlag = (bool) ($this->is_store_open ?? true);
+        $isManualClosed = ! $isStoreOpenFlag;
+        $isOutsideHours = ! $isWithinHours;
+        $isOpen = $isStoreOpenFlag && $isWithinHours;
+
+        $closeReason = null;
+        $bannerTitle = null;
+        $bannerMessage = null;
+        $rejectionMessage = null;
+
+        if ($isManualClosed) {
+            $closeReason = 'manual';
+            $bannerTitle = 'Pemesanan Sedang Tutup Sementara (Close Order)';
+            $bannerMessage = 'Maaf, pemesanan sedang tutup sementara oleh Dapur Ibu (Close Order). Silakan hubungi WhatsApp kami atau pantau kembali saat PO dibuka.';
+            $rejectionMessage = 'Maaf, pemesanan saat ini sedang tutup (Close Order Manual) oleh Dapur Ibu. Silakan coba kembali setelah PO dibuka.';
+        } elseif ($isOutsideHours) {
+            $closeReason = 'outside_hours';
+            $bannerTitle = 'Pemesanan Sedang Tutup (Close Order)';
+            $bannerMessage = sprintf(
+                'Maaf, pemesanan sedang tutup (Close Order). Order kembali dibuka pukul %s WIB (jam operasional %s – %s WIB).',
+                $openParts['display'],
+                $openParts['display'],
+                $closeParts['display']
+            );
+            $rejectionMessage = sprintf(
+                'Maaf, pemesanan sedang tutup (Close Order). Order kembali dibuka pukul %s WIB (jam operasional %s – %s WIB).',
+                $openParts['display'],
+                $openParts['display'],
+                $closeParts['display']
+            );
         }
 
-        $hour = max(0, min(23, (int) $raw));
-
-        return ['hour' => $hour ?: 20, 'minute' => 0];
+        return [
+            'is_open' => $isOpen,
+            'is_store_open' => $isStoreOpenFlag,
+            'is_manual_closed' => $isManualClosed,
+            'is_outside_hours' => $isOutsideHours,
+            'close_reason' => $closeReason,
+            'open_hour' => $openParts['time'],
+            'open_hour_display' => $openParts['display'],
+            'close_hour' => $closeParts['time'],
+            'close_hour_display' => $closeParts['display'],
+            'operational_hours_label' => "{$openParts['display']} – {$closeParts['display']} WIB",
+            'current_time_wib' => $nowWib->format('H.i').' WIB',
+            'banner_title' => $bannerTitle,
+            'banner_message' => $bannerMessage,
+            'rejection_message' => $rejectionMessage,
+        ];
     }
 
     /**
@@ -134,6 +238,10 @@ class StoreSetting extends Model
      */
     public function toApiArray(): array
     {
+        $cutoffParts = $this->parseHourMinute($this->po_cutoff_hour, 20, 0);
+        $openParts = $this->parseHourMinute($this->open_hour, 7, 0);
+        $closeParts = $this->parseHourMinute($this->close_hour, 20, 0);
+
         return [
             'whatsapp_number' => $this->whatsapp_number,
             'whatsapp_62' => $this->whatsapp62(),
@@ -143,7 +251,10 @@ class StoreSetting extends Model
             'qris_image' => $this->qris_image ?: '/images/qris-kueku.jpeg',
             'qris_merchant_name' => $this->qris_merchant_name ?: 'Kueku Dapur Ibu',
             'qris_nmid' => $this->qris_nmid ?: 'ID1026618653335',
-            'po_cutoff_hour' => $this->po_cutoff_hour ?: '20:00',
+            'po_cutoff_hour' => $cutoffParts['time'],
+            'is_store_open' => (bool) ($this->is_store_open ?? true),
+            'open_hour' => $openParts['time'],
+            'close_hour' => $closeParts['time'],
             'pickup_address' => $this->pickup_address ?: 'Jl. Kemang Timur No. 48, Kel. Bangka, Kec. Mampang Prapatan, Jakarta Selatan 12730',
             'pickup_maps_url' => $this->pickup_maps_url ?: '',
             'free_shipping_min' => (int) $this->free_shipping_min,

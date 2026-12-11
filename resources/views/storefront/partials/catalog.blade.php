@@ -34,7 +34,14 @@
                     </template>
                 </div>
             </div>
-            <span class="shrink-0 self-start rounded-full bg-white px-3 py-1 text-[11px] font-bold text-[#B45309] shadow-2xs sm:self-auto" x-text="`Cut-Off PO: ${liveCutoff.cutoffDisplay} WIB`"></span>
+            <div class="flex shrink-0 flex-wrap items-center gap-1.5 self-start sm:self-auto">
+                <span
+                    class="rounded-full px-3 py-1 text-[11px] font-bold shadow-2xs"
+                    :class="liveOrderStatus.isOpen ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'"
+                    x-text="`Order: ${liveOrderStatus.hoursLabel} (${liveOrderStatus.isOpen ? 'Buka' : 'Tutup'})`"
+                >Order: {{ $orderStatus['operational_hours_label'] }} ({{ $orderStatus['is_open'] ? 'Buka' : 'Tutup' }})</span>
+                <span class="rounded-full bg-white px-3 py-1 text-[11px] font-bold text-[#B45309] shadow-2xs" x-text="`Cut-Off PO: ${liveCutoff.cutoffDisplay} WIB`"></span>
+            </div>
         </div>
 
         <div class="kueku-no-scrollbar -mx-4 mt-6 flex flex-nowrap items-center gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:mt-7 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
@@ -99,11 +106,11 @@
 
                             <button
                                 type="button"
-                                :disabled="!product.is_active || product.remaining_slot < product.min_order"
+                                :disabled="!liveOrderStatus.isOpen || !product.is_active || product.remaining_slot < product.min_order"
                                 @click="openProductModal(product)"
                                 class="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-full px-4 py-2 text-xs font-bold transition-all"
-                                :class="(!product.is_active || product.remaining_slot < product.min_order) ? 'cursor-not-allowed bg-[#E5D3C3] text-[#8D6E63]' : 'bg-[#3E2723] text-white hover:bg-[#D97706] active:scale-95'"
-                                x-text="(!product.is_active || product.remaining_slot < product.min_order) ? 'Habis' : 'Pilih Varian'"
+                                :class="(!liveOrderStatus.isOpen || !product.is_active || product.remaining_slot < product.min_order) ? 'cursor-not-allowed bg-[#E5D3C3] text-[#8D6E63]' : 'bg-[#3E2723] text-white hover:bg-[#D97706] active:scale-95'"
+                                x-text="!liveOrderStatus.isOpen ? 'Order Tutup' : ((!product.is_active || product.remaining_slot < product.min_order) ? 'Habis' : 'Pilih Varian')"
                             ></button>
                         </div>
                     </div>

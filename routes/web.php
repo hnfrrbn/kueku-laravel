@@ -54,6 +54,7 @@ Route::prefix('admin')->group(function (): void {
             Route::delete('/products/{product}', [AdminProductController::class, 'destroy'])->name('admin.api.products.destroy');
 
             Route::put('/settings', [AdminSettingController::class, 'update'])->name('admin.api.settings.update');
+            Route::patch('/settings/store-status', [AdminSettingController::class, 'toggleStoreStatus'])->name('admin.api.settings.store-status');
             Route::post('/settings/qris', [AdminSettingController::class, 'uploadQris'])->name('admin.api.settings.qris');
             Route::post('/change-password', [AdminSettingController::class, 'changePassword'])->name('admin.api.change-password');
         });

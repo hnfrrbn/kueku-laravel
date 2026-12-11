@@ -68,6 +68,11 @@ class OrderSlotService
 
         $deliveryDate = (string) ($payload['delivery_date'] ?? '');
         if (! $isManual) {
+            $orderStatus = $settings->orderOperationalInfo();
+            if (! $orderStatus['is_open']) {
+                throw new DomainException((string) $orderStatus['rejection_message']);
+            }
+
             $cutoff = $settings->poCutoffInfo();
             if ($deliveryDate < $cutoff['min_delivery_date']) {
                 $msg = $cutoff['is_after_cutoff']

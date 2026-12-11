@@ -16,6 +16,17 @@
                     </svg>
                     <span>100% Bahan Premium &amp; Tanpa Pengawet</span>
                 </div>
+                <div class="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#D97706]/40 bg-white px-3 py-1.5 text-[11px] leading-tight font-bold tracking-wide text-[#3E2723] shadow-xs sm:px-3.5 sm:text-xs">
+                    <svg class="h-3.5 w-3.5 shrink-0 text-[#D97706] sm:h-4 sm:w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />
+                    </svg>
+                    <span x-text="`Jam Order: ${liveOrderStatus.hoursLabel}`">Jam Order: {{ $orderStatus['operational_hours_label'] }}</span>
+                    <span
+                        class="rounded-full px-2 py-0.5 text-[10px] font-extrabold"
+                        :class="liveOrderStatus.isOpen ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'"
+                        x-text="liveOrderStatus.isOpen ? 'Buka' : 'Tutup'"
+                    >{{ $orderStatus['is_open'] ? 'Buka' : 'Tutup' }}</span>
+                </div>
             </div>
 
             <h1 class="font-display mt-5 text-3xl leading-[1.12] font-bold tracking-tight text-[#3E2723] sm:text-5xl lg:text-[3.25rem]">

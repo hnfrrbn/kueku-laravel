@@ -29,6 +29,7 @@ export function registerAdminComponent(Alpine) {
         products: initialPayload.products || [],
         promos: initialPayload.promos || [],
         settings: initialPayload.settings || {},
+        orderStatus: initialPayload.order_status || {},
 
         selectedMonth: initialPayload.summary?.selected_month || '',
         slotDate: initialPayload.slot_date || initialPayload.summary?.today_date || '',
@@ -108,7 +109,9 @@ export function registerAdminComponent(Alpine) {
         // Settings & Promo state
         settingsForm: {},
         settingsSaving: false,
+        togglingStoreStatus: false,
         settingsMsg: null,
+        settingsError: null,
         qrisUploading: false,
         promoForm: {
             code: '',
@@ -210,6 +213,7 @@ export function registerAdminComponent(Alpine) {
                 this.products = data.products || [];
                 this.promos = data.promos || [];
                 this.settings = data.settings || this.settings;
+                this.orderStatus = data.order_status || this.orderStatus;
                 if (data.slot_date) {
                     this.slotDate = data.slot_date;
                 }
@@ -795,6 +799,9 @@ export function registerAdminComponent(Alpine) {
                 qris_nmid: this.settings.qris_nmid || 'ID1026618653335',
                 qris_image: this.settings.qris_image || '/images/qris-kueku.jpeg',
                 po_cutoff_hour: this.settings.po_cutoff_hour || '20:00',
+                is_store_open: this.settings.is_store_open !== undefined ? Boolean(this.settings.is_store_open) : true,
+                open_hour: this.settings.open_hour || '07:00',
+                close_hour: this.settings.close_hour || '20:00',
                 pickup_address: this.settings.pickup_address || 'Jl. Kemang Timur No. 48, Kel. Bangka, Kec. Mampang Prapatan, Jakarta Selatan 12730',
                 pickup_maps_url: this.settings.pickup_maps_url || '',
                 free_shipping_min: this.settings.free_shipping_min ?? 250000,
@@ -805,15 +812,50 @@ export function registerAdminComponent(Alpine) {
         openSettingsModal() {
             this.resetSettingsForm();
             this.settingsMsg = null;
+            this.settingsError = null;
             this.promoError = null;
             this.passwordMsg = null;
             this.passwordError = null;
             this.settingsModalOpen = true;
         },
 
+        async toggleStoreOrderStatus() {
+            if (this.togglingStoreStatus) {
+                return;
+            }
+            const currentlyOpenFlag = this.settings.is_store_open !== undefined ? Boolean(this.settings.is_store_open) : true;
+            this.togglingStoreStatus = true;
+            try {
+                const res = await fetch('/admin/api/settings/store-status', {
+                    method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': getCsrfToken(),
+                    },
+                    body: JSON.stringify({ is_store_open: !currentlyOpenFlag }),
+                });
+                const data = await res.json();
+                if (res.ok && data.settings) {
+                    this.settings = data.settings;
+                    this.orderStatus = data.order_status || this.orderStatus;
+                    this.resetSettingsForm();
+                    this.showToast(
+                        data.settings.is_store_open
+                            ? 'Saklar Buka Order diaktifkan.'
+                            : 'Close Order Manual diaktifkan — pemesanan storefront ditutup sementara.'
+                    );
+                    await this.refreshDashboard();
+                }
+            } finally {
+                this.togglingStoreStatus = false;
+            }
+        },
+
         async saveSettings() {
             this.settingsSaving = true;
             this.settingsMsg = null;
+            this.settingsError = null;
             try {
                 const res = await fetch('/admin/api/settings', {
                     method: 'PUT',
@@ -827,10 +869,16 @@ export function registerAdminComponent(Alpine) {
                 const data = await res.json();
                 if (res.ok) {
                     this.settings = data.settings;
+                    this.orderStatus = data.order_status || this.orderStatus;
                     this.resetSettingsForm();
                     this.settingsMsg = 'Pengaturan toko berhasil disimpan.';
                     await this.refreshDashboard();
+                } else {
+                    const firstValidation = data.errors ? Object.values(data.errors)[0]?.[0] : null;
+                    this.settingsError = data.error || firstValidation || 'Gagal menyimpan pengaturan toko.';
                 }
+            } catch {
+                this.settingsError = 'Terjadi kesalahan jaringan saat menyimpan pengaturan.';
             } finally {
                 this.settingsSaving = false;
             }

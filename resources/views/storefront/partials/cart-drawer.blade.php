@@ -251,13 +251,21 @@
                     </div>
                 </div>
 
+                <div
+                    x-show="!liveOrderStatus.isOpen"
+                    @if ($orderStatus['is_open']) x-cloak @endif
+                    class="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800"
+                    x-text="liveOrderStatus.bannerMessage"
+                >{{ $orderStatus['banner_message'] ?? '' }}</div>
+
                 <button
                     type="button"
-                    :disabled="submittingOrder"
+                    :disabled="submittingOrder || !liveOrderStatus.isOpen"
+                    @if (! $orderStatus['is_open']) disabled @endif
                     @click="submitOrder()"
-                    class="mt-4 flex min-h-12 w-full items-center justify-center rounded-full bg-[#D97706] px-5 py-3 text-sm font-bold text-white shadow-md transition-all hover:bg-[#B45309] disabled:opacity-60"
-                    x-text="submittingOrder ? 'Memproses Pesanan...' : 'Buat Pesanan & Lanjut Bayar'"
-                ></button>
+                    class="mt-3 flex min-h-12 w-full items-center justify-center rounded-full bg-[#D97706] px-5 py-3 text-sm font-bold text-white shadow-md transition-all hover:bg-[#B45309] disabled:cursor-not-allowed disabled:bg-[#E5D3C3] disabled:text-[#8D6E63] disabled:shadow-none"
+                    x-text="submittingOrder ? 'Memproses Pesanan...' : (!liveOrderStatus.isOpen ? 'Pemesanan Sedang Tutup' : 'Buat Pesanan & Lanjut Bayar')"
+                >{{ $orderStatus['is_open'] ? 'Buat Pesanan & Lanjut Bayar' : 'Pemesanan Sedang Tutup' }}</button>
             </div>
         </template>
     </div>

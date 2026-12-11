@@ -114,7 +114,11 @@
                 </template>
             </div>
 
-            <template x-if="!modalCanAdd">
+            <template x-if="!liveOrderStatus.isOpen">
+                <p class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800" x-text="liveOrderStatus.bannerMessage"></p>
+            </template>
+
+            <template x-if="liveOrderStatus.isOpen && !modalCanAdd">
                 <p class="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800" x-text="`Kuota tersisa untuk menu ini (${modalMaxAddable}) tidak mencukupi minimal pesanan (${modalMinOrder}).`"></p>
             </template>
 
@@ -146,7 +150,7 @@
                     :disabled="!modalCanAdd"
                     @click="addSelectedToCart()"
                     class="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full bg-[#D97706] px-5 py-2.5 text-sm font-bold text-white shadow-md transition-all hover:bg-[#B45309] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#E5D3C3] disabled:text-[#8D6E63]"
-                    x-text="modalCanAdd ? `Tambah • ${formatRupiah(modalLineTotal)}` : (modalRemainingSlot === 0 || !selectedProduct?.is_active ? 'Habis' : 'Kuota Tidak Mencukupi')"
+                    x-text="!liveOrderStatus.isOpen ? 'Order Tutup' : (modalCanAdd ? `Tambah • ${formatRupiah(modalLineTotal)}` : (modalRemainingSlot === 0 || !selectedProduct?.is_active ? 'Habis' : 'Kuota Tidak Mencukupi'))"
                 ></button>
             </div>
         </div>

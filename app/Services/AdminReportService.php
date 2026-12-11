@@ -305,6 +305,7 @@ class AdminReportService
                 'is_active' => (bool) $p->is_active,
             ])->values()->all(),
             'settings' => $settings->toApiArray(),
+            'order_status' => $settings->orderOperationalInfo($nowWib),
         ];
     }
 

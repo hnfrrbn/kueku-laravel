@@ -72,24 +72,83 @@ export function addDaysToIso(baseIso, offsetDays) {
     return `${yy}-${mm}-${dd}`;
 }
 
+export function parseHourMinuteParts(hourStr, fallbackHour, fallbackMinute = 0) {
+    const match = String(hourStr || '').trim().match(/^(\d{1,2})(?::(\d{2}))?(?::\d{2})?$/);
+    const hour = match ? Math.max(0, Math.min(23, Number(match[1]))) : fallbackHour;
+    const minute = match && match[2] ? Math.max(0, Math.min(59, Number(match[2]))) : fallbackMinute;
+    return {
+        hour,
+        minute,
+        time: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
+        display: `${String(hour).padStart(2, '0')}.${String(minute).padStart(2, '0')}`,
+    };
+}
+
 export function getPoCutoffState(cutoffHourStr = '20:00') {
     const jakarta = getJakartaNowParts();
-    const match = String(cutoffHourStr || '20:00').trim().match(/^(\d{1,2})(?::(\d{2}))?$/);
-    const cutoffHour = match ? Math.max(0, Math.min(23, Number(match[1]))) : 20;
-    const cutoffMinute = match && match[2] ? Math.max(0, Math.min(59, Number(match[2]))) : 0;
+    const cutoffParts = parseHourMinuteParts(cutoffHourStr, 20, 0);
 
     const nowTotalMin = jakarta.hour * 60 + jakarta.minute;
-    const cutoffTotalMin = cutoffHour * 60 + cutoffMinute;
+    const cutoffTotalMin = cutoffParts.hour * 60 + cutoffParts.minute;
     const isAfterCutoff = nowTotalMin >= cutoffTotalMin;
     const minDeliveryDate = addDaysToIso(jakarta.dateIso, isAfterCutoff ? 2 : 1);
 
     return {
         isAfterCutoff,
-        cutoffHour,
-        cutoffMinute,
-        cutoffDisplay: `${String(cutoffHour).padStart(2, '0')}.${String(cutoffMinute).padStart(2, '0')}`,
+        cutoffHour: cutoffParts.hour,
+        cutoffMinute: cutoffParts.minute,
+        cutoffDisplay: cutoffParts.display,
         todayDate: jakarta.dateIso,
         minDeliveryDate,
+    };
+}
+
+export function getOrderOperationalState(settings = {}) {
+    const jakarta = getJakartaNowParts();
+    const openParts = parseHourMinuteParts(settings.open_hour, 7, 0);
+    const closeParts = parseHourMinuteParts(settings.close_hour, 20, 0);
+    const isStoreOpenFlag = settings.is_store_open !== undefined ? Boolean(settings.is_store_open) : true;
+
+    const nowMinutes = jakarta.hour * 60 + jakarta.minute;
+    const openMinutes = openParts.hour * 60 + openParts.minute;
+    const closeMinutes = closeParts.hour * 60 + closeParts.minute;
+
+    const isWithinHours = nowMinutes >= openMinutes && nowMinutes < closeMinutes;
+    const isManualClosed = !isStoreOpenFlag;
+    const isOutsideHours = !isWithinHours;
+    const isOpen = isStoreOpenFlag && isWithinHours;
+
+    let closeReason = null;
+    let bannerTitle = null;
+    let bannerMessage = null;
+    let rejectionMessage = null;
+
+    if (isManualClosed) {
+        closeReason = 'manual';
+        bannerTitle = 'Pemesanan Sedang Tutup Sementara (Close Order)';
+        bannerMessage = 'Maaf, pemesanan sedang tutup sementara oleh Dapur Ibu (Close Order). Silakan hubungi WhatsApp kami atau pantau kembali saat PO dibuka.';
+        rejectionMessage = 'Maaf, pemesanan saat ini sedang tutup (Close Order Manual) oleh Dapur Ibu. Silakan coba kembali setelah PO dibuka.';
+    } else if (isOutsideHours) {
+        closeReason = 'outside_hours';
+        bannerTitle = 'Pemesanan Sedang Tutup (Close Order)';
+        bannerMessage = `Maaf, pemesanan sedang tutup (Close Order). Order kembali dibuka pukul ${openParts.display} WIB (jam operasional ${openParts.display} – ${closeParts.display} WIB).`;
+        rejectionMessage = `Maaf, pemesanan sedang tutup (Close Order). Order kembali dibuka pukul ${openParts.display} WIB (jam operasional ${openParts.display} – ${closeParts.display} WIB).`;
+    }
+
+    return {
+        isOpen,
+        isStoreOpen: isStoreOpenFlag,
+        isManualClosed,
+        isOutsideHours,
+        closeReason,
+        openHour: openParts.time,
+        openDisplay: openParts.display,
+        closeHour: closeParts.time,
+        closeDisplay: closeParts.display,
+        hoursLabel: `${openParts.display} – ${closeParts.display} WIB`,
+        bannerTitle,
+        bannerMessage,
+        rejectionMessage,
     };
 }
 

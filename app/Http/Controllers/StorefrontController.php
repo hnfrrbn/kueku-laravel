@@ -27,6 +27,7 @@ class StorefrontController extends Controller
 
         $settings = StoreSetting::current();
         $poCutoff = $settings->poCutoffInfo();
+        $orderStatus = $settings->orderOperationalInfo();
 
         $products = Product::query()
             ->where('is_active', true)
@@ -69,6 +70,7 @@ class StorefrontController extends Controller
             'testimonials' => $testimonials,
             'settings' => $settings->toApiArray(),
             'poCutoff' => $poCutoff,
+            'orderStatus' => $orderStatus,
             'faqs' => $faqs,
         ]);
     }
@@ -95,6 +97,7 @@ class StorefrontController extends Controller
                 'products' => $products,
                 'settings' => $settings->toApiArray(),
                 'po_cutoff' => $settings->poCutoffInfo(),
+                'order_status' => $settings->orderOperationalInfo(),
             ])
             ->header('Cache-Control', 'no-store');
     }
@@ -113,6 +116,14 @@ class StorefrontController extends Controller
         ) {
             return response()->json([
                 'error' => 'Manipulasi harga, diskon, atau ongkos kirim tidak diperbolehkan.',
+            ], 422);
+        }
+
+        $orderStatus = StoreSetting::current()->orderOperationalInfo();
+        if (! $orderStatus['is_open']) {
+            return response()->json([
+                'error' => $orderStatus['rejection_message'],
+                'order_status' => $orderStatus,
             ], 422);
         }
 

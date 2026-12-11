@@ -85,9 +85,20 @@
                         <span class="font-medium text-[#FDF8F5]">Sabtu</span>
                         <span class="text-xs font-semibold text-[#F59E0B]">08.00 – 17.00 WIB</span>
                     </li>
-                    <li class="flex flex-col justify-between gap-0.5 sm:flex-row sm:items-center">
+                    <li class="flex flex-col justify-between gap-0.5 border-b border-[#3E2723] pb-2 sm:flex-row sm:items-center">
                         <span class="font-medium text-[#FDF8F5]">Minggu</span>
                         <span class="text-xs font-semibold text-[#F59E0B]">08.00 – 14.00 WIB (Pickup &amp; PO)</span>
+                    </li>
+                    <li class="flex flex-col justify-between gap-1 pt-0.5 sm:flex-row sm:items-center">
+                        <span class="font-medium text-[#FDF8F5]">Order Online (PO)</span>
+                        <span
+                            class="inline-flex items-center gap-1.5 text-xs font-bold"
+                            :class="liveOrderStatus.isOpen ? 'text-emerald-400' : 'text-rose-400'"
+                        >
+                            <span x-text="liveOrderStatus.hoursLabel">{{ $orderStatus['operational_hours_label'] }}</span>
+                            <span>•</span>
+                            <span x-text="liveOrderStatus.isOpen ? 'Buka Order' : 'Close Order'">{{ $orderStatus['is_open'] ? 'Buka Order' : 'Close Order' }}</span>
+                        </span>
                     </li>
                 </ul>
 

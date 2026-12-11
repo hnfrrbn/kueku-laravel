@@ -63,6 +63,23 @@
             >
                 <span>Pengaturan Toko</span>
             </button>
+
+            <button
+                type="button"
+                @click="toggleStoreOrderStatus()"
+                :disabled="togglingStoreStatus"
+                title="Klik untuk mengganti status Buka Order / Close Order Manual"
+                class="inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition-colors sm:text-sm"
+                :class="orderStatus.is_open
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                    : 'border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100'"
+            >
+                <span
+                    class="inline-block h-2 w-2 rounded-full"
+                    :class="orderStatus.is_open ? 'bg-emerald-600' : 'bg-rose-600'"
+                ></span>
+                <span x-text="orderStatus.is_open ? 'Status: Buka Order' : (orderStatus.is_manual_closed ? 'Status: Close Order Manual' : 'Status: Tutup (Luar Jam)')"></span>
+            </button>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">

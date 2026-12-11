@@ -182,16 +182,77 @@
     <div class="fixed inset-0 bg-[#261714]/65" @click="settingsModalOpen = false" aria-hidden="true"></div>
     <div class="animate-modal-pop relative z-10 flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-[#E5D3C3] bg-[#FDF8F5] shadow-2xl sm:rounded-3xl" @click.stop>
         <div class="flex items-center justify-between border-b border-[#E5D3C3] bg-[#3E2723] px-5 py-3.5 text-[#FDF8F5]">
-            <h2 class="font-display text-lg font-bold sm:text-xl">Pengaturan Toko (WA, SeaBank, QRIS &amp; PO)</h2>
+            <h2 class="font-display text-lg font-bold sm:text-xl">Pengaturan Toko (Status Order, WA, Bank &amp; PO)</h2>
             <button type="button" @click="settingsModalOpen = false" class="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 hover:bg-white/25">✕</button>
         </div>
 
         <div class="kueku-scroll flex-1 overflow-y-auto p-5">
             <!-- Pengaturan Toko -->
             <div class="space-y-4 rounded-2xl border border-[#E5D3C3] bg-white p-5">
-                <h3 class="font-display text-base font-bold text-[#3E2723]">Pengaturan Pembayaran, WA &amp; Jam Cut-Off PO</h3>
+                <h3 class="font-display text-base font-bold text-[#3E2723]">Status Buka/Tutup PO, Jam Operasional &amp; Pembayaran</h3>
 
                 <form @submit.prevent="saveSettings()" class="space-y-3 text-xs">
+                    <!-- Status Pemesanan (Buka Order / Close Order Manual) & Jam Operasional WIB -->
+                    <div class="space-y-3 rounded-2xl border border-[#E5D3C3] bg-[#FDF8F5] p-3.5">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <p class="text-xs font-extrabold text-[#3E2723]">Status Pemesanan (Buka Order / Close Order Manual)</p>
+                                <p class="mt-0.5 text-[11px] text-[#5D4037]">
+                                    Matikan saklar untuk menutup PO sementara kapan saja (saat libur atau kuota penuh).
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                role="switch"
+                                :aria-checked="Boolean(settingsForm.is_store_open)"
+                                @click="settingsForm.is_store_open = !settingsForm.is_store_open"
+                                class="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-extrabold transition-colors"
+                                :class="settingsForm.is_store_open
+                                    ? 'border-emerald-300 bg-emerald-100 text-emerald-900'
+                                    : 'border-rose-300 bg-rose-100 text-rose-900'"
+                            >
+                                <span
+                                    class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
+                                    :class="settingsForm.is_store_open ? 'bg-emerald-600' : 'bg-rose-600'"
+                                >
+                                    <span
+                                        class="inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform"
+                                        :class="settingsForm.is_store_open ? 'translate-x-4.5' : 'translate-x-1'"
+                                    ></span>
+                                </span>
+                                <span x-text="settingsForm.is_store_open ? 'Buka Order' : 'Close Order Manual'"></span>
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div>
+                                <label for="setting-open-hour" class="mb-1 block font-bold text-[#3E2723]">Jam Buka Order (WIB)</label>
+                                <input
+                                    id="setting-open-hour"
+                                    type="time"
+                                    required
+                                    x-model="settingsForm.open_hour"
+                                    class="w-full rounded-xl border border-[#E5D3C3] bg-white px-3 py-2 font-bold text-[#3E2723]"
+                                >
+                            </div>
+                            <div>
+                                <label for="setting-close-hour" class="mb-1 block font-bold text-[#3E2723]">Jam Tutup Order / Close Order Harian (WIB)</label>
+                                <input
+                                    id="setting-close-hour"
+                                    type="time"
+                                    required
+                                    x-model="settingsForm.close_hour"
+                                    class="w-full rounded-xl border border-[#E5D3C3] bg-white px-3 py-2 font-bold text-[#3E2723]"
+                                >
+                            </div>
+                        </div>
+
+                        <p class="text-[11px] font-semibold" :class="orderStatus.is_open ? 'text-emerald-800' : 'text-rose-800'">
+                            Status aktif di storefront saat ini (<span x-text="orderStatus.current_time_wib || 'WIB'"></span>):
+                            <strong x-text="orderStatus.is_open ? 'BUKA ORDER' : (orderStatus.is_manual_closed ? 'CLOSE ORDER MANUAL' : 'TUTUP DI LUAR JAM OPERASIONAL')"></strong>
+                        </p>
+                    </div>
+
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div>
                             <label class="mb-1 block font-bold">Nomor WhatsApp Toko</label>
@@ -253,6 +314,9 @@
 
                     <template x-if="settingsMsg">
                         <p class="rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 font-bold text-emerald-800" x-text="settingsMsg"></p>
+                    </template>
+                    <template x-if="settingsError">
+                        <p class="rounded-xl border border-red-200 bg-red-50 p-2.5 font-bold text-red-800" x-text="settingsError"></p>
                     </template>
 
                     <button type="submit" :disabled="settingsSaving" class="w-full rounded-full bg-[#D97706] py-2.5 font-bold text-white hover:bg-[#B45309]">

@@ -3,6 +3,7 @@ import {
     buildOrderWhatsAppUrl,
     formatIndonesianDate,
     formatRupiah,
+    getOrderOperationalState,
     getPoCutoffState,
 } from './utils';
 
@@ -19,6 +20,8 @@ export function registerStorefrontComponent(Alpine) {
         products: config.products || [],
         settings: config.settings || {},
         poCutoff: config.poCutoff || {},
+        orderStatus: config.orderStatus || {},
+        clockTick: 0,
         activeCategory: 'Semua',
         categories: ['Semua', 'Brownies', 'Bolu Kukus', 'Bolu Pisang'],
         mobileMenuOpen: false,
@@ -90,11 +93,13 @@ export function registerStorefrontComponent(Alpine) {
             });
 
             window.setInterval(() => {
+                this.clockTick++;
                 this.refreshProducts();
             }, 25000);
 
             document.addEventListener('visibilitychange', () => {
                 if (!document.hidden) {
+                    this.clockTick++;
                     this.refreshProducts();
                 }
             });
@@ -129,6 +134,11 @@ export function registerStorefrontComponent(Alpine) {
 
         get finalTotal() {
             return Math.max(0, this.cartSubtotal);
+        },
+
+        get liveOrderStatus() {
+            void this.clockTick;
+            return getOrderOperationalState(this.settings);
         },
 
         get liveCutoff() {
@@ -227,6 +237,10 @@ export function registerStorefrontComponent(Alpine) {
                     this.poCutoff = data.po_cutoff;
                     this.syncPoCutoff();
                 }
+                if (data.order_status) {
+                    this.orderStatus = data.order_status;
+                }
+                this.clockTick++;
             } catch {
                 // Keep existing state on network blip
             }
@@ -298,7 +312,8 @@ export function registerStorefrontComponent(Alpine) {
 
         get modalCanAdd() {
             return (
-                Boolean(this.selectedProduct?.is_active)
+                this.liveOrderStatus.isOpen
+                && Boolean(this.selectedProduct?.is_active)
                 && this.modalRemainingSlot > 0
                 && this.modalMaxAddable >= this.modalMinOrder
             );
@@ -335,6 +350,10 @@ export function registerStorefrontComponent(Alpine) {
         },
 
         addSelectedToCart() {
+            if (!this.liveOrderStatus.isOpen) {
+                this.showToast(this.liveOrderStatus.rejectionMessage || 'Maaf, pemesanan sedang tutup (Close Order).');
+                return;
+            }
             if (!this.modalCanAdd || !this.selectedProduct || !this.currentVariant || !this.currentTopping) {
                 return;
             }
@@ -493,6 +512,10 @@ export function registerStorefrontComponent(Alpine) {
 
         async submitOrder() {
             this.checkoutError = null;
+            if (!this.liveOrderStatus.isOpen) {
+                this.checkoutError = this.liveOrderStatus.rejectionMessage || 'Maaf, pemesanan sedang tutup (Close Order).';
+                return;
+            }
             if (!this.customerName.trim() || !this.customerPhone.trim()) {
                 this.checkoutError = 'Nama lengkap dan nomor WhatsApp wajib diisi.';
                 return;
