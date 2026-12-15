@@ -69,7 +69,8 @@ body {
 @media print {
     body.printing-kueku-label *,
     body.printing-kueku-recap *,
-    body.printing-kueku-monthly-report * {
+    body.printing-kueku-monthly-report *,
+    body.printing-kueku-receipt * {
         visibility: hidden !important;
     }
 
@@ -78,7 +79,9 @@ body {
     body.printing-kueku-recap #printable-kitchen-recap,
     body.printing-kueku-recap #printable-kitchen-recap *,
     body.printing-kueku-monthly-report #printable-monthly-report,
-    body.printing-kueku-monthly-report #printable-monthly-report * {
+    body.printing-kueku-monthly-report #printable-monthly-report *,
+    body.printing-kueku-receipt #printable-buyer-receipt,
+    body.printing-kueku-receipt #printable-buyer-receipt * {
         visibility: visible !important;
     }
 
@@ -93,7 +96,8 @@ body {
     }
 
     body.printing-kueku-recap #printable-kitchen-recap,
-    body.printing-kueku-monthly-report #printable-monthly-report {
+    body.printing-kueku-monthly-report #printable-monthly-report,
+    body.printing-kueku-receipt #printable-buyer-receipt {
         position: absolute !important;
         left: 0 !important;
         top: 0 !important;
@@ -105,7 +109,8 @@ body {
         padding: 16px !important;
     }
 
-    body.printing-kueku-monthly-report #printable-monthly-report {
+    body.printing-kueku-monthly-report #printable-monthly-report,
+    body.printing-kueku-receipt #printable-buyer-receipt {
         display: block !important;
     }
 }

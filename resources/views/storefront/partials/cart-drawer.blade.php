@@ -87,7 +87,11 @@
                                                         class="flex h-7 w-7 items-center justify-center rounded-r-full text-[#3E2723] hover:bg-[#EFE3D8] disabled:cursor-not-allowed disabled:opacity-35"
                                                     >+</button>
                                                 </div>
-                                                <p class="mt-1 text-[10px] font-semibold text-[#8D6E63]" x-text="`Min. ${cartItemMinOrder(item)} • Maks. tersedia: ${cartItemMaxSlot(item)}`"></p>
+                                                <p
+                                                    class="mt-1 text-[10px] font-semibold"
+                                                    :class="(cartItemMaxSlot(item) <= 0 || getProductQtyInCart(item.product_id) > cartItemMaxSlot(item)) ? 'text-rose-700' : 'text-[#8D6E63]'"
+                                                    x-text="cartItemSlotStatusText(item)"
+                                                ></p>
                                             </div>
 
                                             <p class="text-sm font-extrabold text-[#3E2723] tabular-nums" x-text="formatRupiah(item.unit_price * item.quantity)"></p>
@@ -150,6 +154,11 @@
                         </div>
 
                         <!-- Date & Session -->
+                        <template x-if="upcomingClosedDates.length > 0">
+                            <p class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-800">
+                                Libur Dapur Ibu (tutup khusus): <strong x-text="upcomingClosedDatesLabel"></strong>.
+                            </p>
+                        </template>
                         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div>
                                 <label for="checkout-date" class="mb-1 block text-xs font-bold text-[#3E2723]">Tanggal Pengambilan (PO) *</label>
@@ -158,6 +167,7 @@
                                     type="date"
                                     :min="liveCutoff.minDeliveryDate"
                                     x-model="deliveryDate"
+                                    @change="onDeliveryDateChange()"
                                     class="min-h-[44px] w-full rounded-xl border border-[#E5D3C3] bg-white px-3 py-2 text-base text-[#3E2723] focus:border-[#D97706] focus:outline-none sm:text-sm"
                                 >
                             </div>
@@ -258,13 +268,17 @@
                     x-text="liveOrderStatus.bannerMessage"
                 >{{ $orderStatus['banner_message'] ?? '' }}</div>
 
+                <template x-if="liveOrderStatus.isOpen && cartDateSlotIssues.length > 0">
+                    <div class="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800" x-text="cartDateSlotIssues[0]"></div>
+                </template>
+
                 <button
                     type="button"
-                    :disabled="submittingOrder || !liveOrderStatus.isOpen"
+                    :disabled="submittingOrder || loadingDateSlots || !liveOrderStatus.isOpen || cartDateSlotIssues.length > 0"
                     @if (! $orderStatus['is_open']) disabled @endif
                     @click="submitOrder()"
                     class="mt-3 flex min-h-12 w-full items-center justify-center rounded-full bg-[#D97706] px-5 py-3 text-sm font-bold text-white shadow-md transition-all hover:bg-[#B45309] disabled:cursor-not-allowed disabled:bg-[#E5D3C3] disabled:text-[#8D6E63] disabled:shadow-none"
-                    x-text="submittingOrder ? 'Memproses Pesanan...' : (!liveOrderStatus.isOpen ? 'Pemesanan Sedang Tutup' : 'Buat Pesanan & Lanjut Bayar')"
+                    x-text="submittingOrder ? 'Memproses Pesanan...' : (!liveOrderStatus.isOpen ? 'Pemesanan Sedang Tutup' : (loadingDateSlots ? 'Memeriksa Slot Tanggal...' : (cartDateSlotIssues.length > 0 ? 'Slot Tanggal Ini Penuh / Kurang' : 'Buat Pesanan & Lanjut Bayar')))"
                 >{{ $orderStatus['is_open'] ? 'Buat Pesanan & Lanjut Bayar' : 'Pemesanan Sedang Tutup' }}</button>
             </div>
         </template>

@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Product;
+use App\Models\StoreSetting;
+use App\Services\OrderSlotService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
@@ -11,6 +13,9 @@ use Illuminate\Support\Str;
 
 class AdminProductController extends Controller
 {
+    public function __construct(
+        private readonly OrderSlotService $orderSlotService,
+    ) {}
     /**
      * Upload a product photo to public/images/products/.
      */
@@ -61,12 +66,13 @@ class AdminProductController extends Controller
             'category' => ['required', 'string', 'max:64'],
             'description' => ['required', 'string'],
             'portion_info' => ['nullable', 'string', 'max:150'],
+            'allergen_info' => ['nullable', 'string', 'max:255'],
             'image' => ['nullable', 'string', 'max:255'],
             'badge' => ['nullable', 'string', 'max:60'],
             'original_price' => ['nullable', 'integer', 'min:0'],
             'is_bundle' => ['boolean'],
             'min_order' => ['required', 'integer', 'min:1'],
-            'daily_quota' => ['required', 'integer', 'min:1'],
+            'daily_quota' => ['required', 'integer', 'min:0'],
             'remaining_slot' => ['nullable', 'integer', 'min:0'],
             'is_active' => ['boolean'],
             'variants' => ['required', 'array', 'min:1'],
@@ -116,10 +122,8 @@ class AdminProductController extends Controller
                 ['name' => 'Mix', 'extra_price' => 15000],
             ];
 
-        $dailyQuota = max(1, (int) $validated['daily_quota']);
-        $remainingSlot = ($validated['remaining_slot'] ?? null) !== null
-            ? max(0, (int) $validated['remaining_slot'])
-            : $dailyQuota;
+        $dailyQuota = max(0, (int) $validated['daily_quota']);
+        $remainingSlot = $dailyQuota;
 
         $basePrice = min(array_map(static fn (array $v): int => (int) $v['price'], $variants));
         $slugBase = Str::slug($validated['name']) ?: 'kue-kueku';
@@ -131,6 +135,7 @@ class AdminProductController extends Controller
             'category' => trim($validated['category']),
             'description' => trim($validated['description']),
             'portion_info' => trim((string) ($validated['portion_info'] ?? '± 10–12 potong (4–6 orang)')),
+            'allergen_info' => trim((string) ($validated['allergen_info'] ?? '')) ?: null,
             'image' => trim((string) ($validated['image'] ?? '')) ?: '/images/fudgy-brownies-sekat.jpg',
             'badge' => trim((string) ($validated['badge'] ?? '')) ?: null,
             'original_price' => $validated['original_price'] ?? null,
@@ -139,7 +144,7 @@ class AdminProductController extends Controller
             'toppings' => $toppings,
             'base_price' => $basePrice,
             'min_order' => max(1, (int) $validated['min_order']),
-            'daily_quota' => max($dailyQuota, $remainingSlot),
+            'daily_quota' => $dailyQuota,
             'remaining_slot' => $remainingSlot,
             'is_active' => (bool) ($validated['is_active'] ?? true),
         ]);
@@ -157,13 +162,14 @@ class AdminProductController extends Controller
             'category' => ['required', 'string', 'max:64'],
             'description' => ['required', 'string'],
             'portion_info' => ['nullable', 'string', 'max:150'],
+            'allergen_info' => ['nullable', 'string', 'max:255'],
             'image' => ['nullable', 'string', 'max:255'],
             'badge' => ['nullable', 'string', 'max:60'],
             'original_price' => ['nullable', 'integer', 'min:0'],
             'is_bundle' => ['boolean'],
             'min_order' => ['required', 'integer', 'min:1'],
-            'daily_quota' => ['required', 'integer', 'min:1'],
-            'remaining_slot' => ['required', 'integer', 'min:0'],
+            'daily_quota' => ['required', 'integer', 'min:0'],
+            'remaining_slot' => ['nullable', 'integer', 'min:0'],
             'is_active' => ['boolean'],
             'variants' => ['required', 'array', 'min:1'],
             'variants.*.id' => ['nullable', 'string', 'max:64'],
@@ -208,8 +214,7 @@ class AdminProductController extends Controller
                 ->all()
             : ($product->toppings ?? []);
 
-        $remainingSlot = max(0, (int) $validated['remaining_slot']);
-        $dailyQuota = max(1, (int) $validated['daily_quota'], $remainingSlot);
+        $dailyQuota = max(0, (int) $validated['daily_quota']);
         $basePrice = min(array_map(static fn (array $v): int => (int) $v['price'], $variants));
 
         $product->update([
@@ -217,6 +222,9 @@ class AdminProductController extends Controller
             'category' => trim($validated['category']),
             'description' => trim($validated['description']),
             'portion_info' => trim((string) ($validated['portion_info'] ?? $product->portion_info)),
+            'allergen_info' => array_key_exists('allergen_info', $validated)
+                ? (trim((string) ($validated['allergen_info'] ?? '')) ?: null)
+                : $product->allergen_info,
             'image' => trim((string) ($validated['image'] ?? '')) ?: $product->image,
             'badge' => trim((string) ($validated['badge'] ?? '')) ?: null,
             'original_price' => $validated['original_price'] ?? null,
@@ -226,11 +234,15 @@ class AdminProductController extends Controller
             'base_price' => $basePrice,
             'min_order' => max(1, (int) $validated['min_order']),
             'daily_quota' => $dailyQuota,
-            'remaining_slot' => $remainingSlot,
             'is_active' => (bool) ($validated['is_active'] ?? $product->is_active),
         ]);
 
-        return response()->json(['product' => $product->fresh()->toApiArray()]);
+        $freshProduct = $product->fresh() ?? $product;
+        $activePoDate = StoreSetting::current()->poCutoffInfo()['min_delivery_date'];
+        $remainingSlot = $this->orderSlotService->remainingSlotForProductOnDate($freshProduct, $activePoDate);
+        $freshProduct->update(['remaining_slot' => $remainingSlot]);
+
+        return response()->json(['product' => ($freshProduct->fresh() ?? $freshProduct)->toApiArray($remainingSlot)]);
     }
 
     /**

@@ -22,8 +22,14 @@ class StoreSetting extends Model
         'is_store_open',
         'open_hour',
         'close_hour',
+        'closed_dates',
         'pickup_address',
         'pickup_maps_url',
+        'instagram_handle',
+        'contact_email',
+        'kitchen_hours_weekday',
+        'kitchen_hours_saturday',
+        'kitchen_hours_sunday',
         'free_shipping_min',
         'courier_fee',
     ];
@@ -35,6 +41,7 @@ class StoreSetting extends Model
     {
         return [
             'is_store_open' => 'boolean',
+            'closed_dates' => 'array',
             'free_shipping_min' => 'integer',
             'courier_fee' => 'integer',
         ];
@@ -62,8 +69,14 @@ class StoreSetting extends Model
             'is_store_open' => true,
             'open_hour' => '07:00',
             'close_hour' => '20:00',
+            'closed_dates' => [],
             'pickup_address' => 'Jl. Kemang Timur No. 48, Kel. Bangka, Kec. Mampang Prapatan, Jakarta Selatan 12730',
             'pickup_maps_url' => null,
+            'instagram_handle' => '@kueku.dapuribu',
+            'contact_email' => 'halo@kueku.id',
+            'kitchen_hours_weekday' => '08.00 – 17.30 WIB',
+            'kitchen_hours_saturday' => '08.00 – 17.00 WIB',
+            'kitchen_hours_sunday' => '08.00 – 14.00 WIB (Pickup & PO)',
             'free_shipping_min' => 250000,
             'courier_fee' => 15000,
         ]);
@@ -89,6 +102,20 @@ class StoreSetting extends Model
         }
 
         return $digits;
+    }
+
+    /**
+     * Normalize Instagram handle or URL into an external profile URL.
+     */
+    public function instagramUrl(): string
+    {
+        $raw = trim((string) ($this->instagram_handle ?: '@kueku.dapuribu'));
+        if (preg_match('/^https?:\/\//i', $raw) === 1) {
+            return $raw;
+        }
+        $cleanHandle = ltrim($raw, '@/');
+
+        return 'https://instagram.com/'.($cleanHandle !== '' ? $cleanHandle : 'kueku.dapuribu');
     }
 
     /**
@@ -209,7 +236,45 @@ class StoreSetting extends Model
     }
 
     /**
-     * Compute active PO cutoff state in Asia/Jakarta (WIB).
+     * Return sanitized, sorted list of Y-m-d store holiday dates.
+     *
+     * @return list<string>
+     */
+    public function closedDatesList(): array
+    {
+        $raw = $this->closed_dates;
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $valid = [];
+        foreach ($raw as $entry) {
+            $dateStr = trim((string) $entry);
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateStr) !== 1) {
+                continue;
+            }
+            $parsed = CarbonImmutable::createFromFormat('Y-m-d', $dateStr, 'Asia/Jakarta');
+            if ($parsed !== false && $parsed->format('Y-m-d') === $dateStr) {
+                $valid[$dateStr] = true;
+            }
+        }
+
+        $dates = array_keys($valid);
+        sort($dates);
+
+        return $dates;
+    }
+
+    /**
+     * Check whether a specific Y-m-d date is marked as a store holiday.
+     */
+    public function isClosedDate(string $dateIso): bool
+    {
+        return in_array($dateIso, $this->closedDatesList(), true);
+    }
+
+    /**
+     * Compute active PO cutoff state in Asia/Jakarta (WIB), skipping closed holiday dates.
      *
      * @return array{is_after_cutoff: bool, cutoff_hour_display: string, cutoff_hour: int, cutoff_minute: int, min_delivery_date: string, min_delivery_date_label: string}
      */
@@ -220,6 +285,15 @@ class StoreSetting extends Model
         $cutoffToday = $nowWib->setTime($parts['hour'], $parts['minute'], 0);
         $isAfterCutoff = $nowWib->greaterThanOrEqualTo($cutoffToday);
         $minDelivery = $nowWib->addDays($isAfterCutoff ? 2 : 1)->startOfDay();
+
+        $closedLookup = array_flip($this->closedDatesList());
+        for ($step = 0; $step < 60; $step++) {
+            $iso = $minDelivery->format('Y-m-d');
+            if (! isset($closedLookup[$iso])) {
+                break;
+            }
+            $minDelivery = $minDelivery->addDay();
+        }
 
         return [
             'is_after_cutoff' => $isAfterCutoff,
@@ -255,8 +329,15 @@ class StoreSetting extends Model
             'is_store_open' => (bool) ($this->is_store_open ?? true),
             'open_hour' => $openParts['time'],
             'close_hour' => $closeParts['time'],
+            'closed_dates' => $this->closedDatesList(),
             'pickup_address' => $this->pickup_address ?: 'Jl. Kemang Timur No. 48, Kel. Bangka, Kec. Mampang Prapatan, Jakarta Selatan 12730',
             'pickup_maps_url' => $this->pickup_maps_url ?: '',
+            'instagram_handle' => $this->instagram_handle ?: '@kueku.dapuribu',
+            'instagram_url' => $this->instagramUrl(),
+            'contact_email' => $this->contact_email ?: 'halo@kueku.id',
+            'kitchen_hours_weekday' => $this->kitchen_hours_weekday ?: '08.00 – 17.30 WIB',
+            'kitchen_hours_saturday' => $this->kitchen_hours_saturday ?: '08.00 – 17.00 WIB',
+            'kitchen_hours_sunday' => $this->kitchen_hours_sunday ?: '08.00 – 14.00 WIB (Pickup & PO)',
             'free_shipping_min' => (int) $this->free_shipping_min,
             'courier_fee' => (int) $this->courier_fee,
         ];

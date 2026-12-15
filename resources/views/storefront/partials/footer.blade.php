@@ -24,12 +24,12 @@
                         <a :href="generalWaUrl" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 text-[#EFE3D8] transition-colors hover:text-[#F59E0B]">
                             <span>WhatsApp Ibu: <strong x-text="settings.whatsapp_number"></strong></span>
                         </a>
-                        <a href="https://instagram.com/kueku.dapuribu" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 text-[#EFE3D8] transition-colors hover:text-[#F59E0B]">
-                            <span>Instagram: @kueku.dapuribu</span>
+                        <a href="{{ $settings['instagram_url'] ?? 'https://instagram.com/kueku.dapuribu' }}" :href="settings.instagram_url || 'https://instagram.com/kueku.dapuribu'" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 text-[#EFE3D8] transition-colors hover:text-[#F59E0B]">
+                            <span>Instagram: <strong x-text="settings.instagram_handle || '@kueku.dapuribu'">{{ $settings['instagram_handle'] ?? '@kueku.dapuribu' }}</strong></span>
                         </a>
-                        <span class="inline-flex items-center gap-2 text-[#D7BFA6]">
-                            <span>Email: halo@kueku.id</span>
-                        </span>
+                        <a href="mailto:{{ $settings['contact_email'] ?? 'halo@kueku.id' }}" :href="`mailto:${settings.contact_email || 'halo@kueku.id'}`" class="inline-flex items-center gap-2 text-[#D7BFA6] transition-colors hover:text-[#F59E0B]">
+                            <span>Email: <span x-text="settings.contact_email || 'halo@kueku.id'">{{ $settings['contact_email'] ?? 'halo@kueku.id' }}</span></span>
+                        </a>
                     </div>
                 </div>
 
@@ -79,15 +79,15 @@
                 <ul class="mt-4 space-y-2.5 text-sm text-[#D7BFA6]">
                     <li class="flex flex-col justify-between gap-0.5 border-b border-[#3E2723] pb-2 sm:flex-row sm:items-center">
                         <span class="font-medium text-[#FDF8F5]">Senin – Jumat</span>
-                        <span class="text-xs font-semibold text-[#F59E0B]">08.00 – 17.30 WIB</span>
+                        <span class="text-xs font-semibold text-[#F59E0B]" x-text="settings.kitchen_hours_weekday || '08.00 – 17.30 WIB'">{{ $settings['kitchen_hours_weekday'] ?? '08.00 – 17.30 WIB' }}</span>
                     </li>
                     <li class="flex flex-col justify-between gap-0.5 border-b border-[#3E2723] pb-2 sm:flex-row sm:items-center">
                         <span class="font-medium text-[#FDF8F5]">Sabtu</span>
-                        <span class="text-xs font-semibold text-[#F59E0B]">08.00 – 17.00 WIB</span>
+                        <span class="text-xs font-semibold text-[#F59E0B]" x-text="settings.kitchen_hours_saturday || '08.00 – 17.00 WIB'">{{ $settings['kitchen_hours_saturday'] ?? '08.00 – 17.00 WIB' }}</span>
                     </li>
                     <li class="flex flex-col justify-between gap-0.5 border-b border-[#3E2723] pb-2 sm:flex-row sm:items-center">
                         <span class="font-medium text-[#FDF8F5]">Minggu</span>
-                        <span class="text-xs font-semibold text-[#F59E0B]">08.00 – 14.00 WIB (Pickup &amp; PO)</span>
+                        <span class="text-xs font-semibold text-[#F59E0B]" x-text="settings.kitchen_hours_sunday || '08.00 – 14.00 WIB (Pickup & PO)'">{{ $settings['kitchen_hours_sunday'] ?? '08.00 – 14.00 WIB (Pickup & PO)' }}</span>
                     </li>
                     <li class="flex flex-col justify-between gap-1 pt-0.5 sm:flex-row sm:items-center">
                         <span class="font-medium text-[#FDF8F5]">Order Online (PO)</span>

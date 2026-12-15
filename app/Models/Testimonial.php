@@ -26,4 +26,21 @@ class Testimonial extends Model
             'rating' => 'integer',
         ];
     }
+
+    /**
+     * Serialize testimonial for storefront & admin JSON responses.
+     *
+     * @return array{id: int, customer_name: string, city: string, ordered_item: string, rating: int, quote: string}
+     */
+    public function toApiArray(): array
+    {
+        return [
+            'id' => $this->id,
+            'customer_name' => $this->customer_name,
+            'city' => $this->city,
+            'ordered_item' => $this->ordered_item,
+            'rating' => max(1, min(5, (int) $this->rating)),
+            'quote' => $this->quote,
+        ];
+    }
 }

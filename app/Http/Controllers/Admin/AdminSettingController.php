@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Order;
 use App\Models\StoreSetting;
+use App\Services\OrderSlotService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
@@ -29,8 +31,15 @@ class AdminSettingController extends Controller
             'is_store_open' => ['sometimes', 'boolean'],
             'open_hour' => ['sometimes', 'required', 'string', 'regex:/^([01]?\d|2[0-3]):[0-5]\d$/'],
             'close_hour' => ['sometimes', 'required', 'string', 'regex:/^([01]?\d|2[0-3]):[0-5]\d$/'],
+            'closed_dates' => ['sometimes', 'nullable', 'array', 'max:60'],
+            'closed_dates.*' => ['required', 'date_format:Y-m-d'],
             'pickup_address' => ['nullable', 'string', 'max:500'],
             'pickup_maps_url' => ['nullable', 'url:http,https', 'max:500'],
+            'instagram_handle' => ['sometimes', 'nullable', 'string', 'max:80'],
+            'contact_email' => ['sometimes', 'nullable', 'email', 'max:120'],
+            'kitchen_hours_weekday' => ['sometimes', 'nullable', 'string', 'max:80'],
+            'kitchen_hours_saturday' => ['sometimes', 'nullable', 'string', 'max:80'],
+            'kitchen_hours_sunday' => ['sometimes', 'nullable', 'string', 'max:80'],
             'free_shipping_min' => ['required', 'integer', 'min:0'],
             'courier_fee' => ['required', 'integer', 'min:0'],
         ], [
@@ -56,6 +65,15 @@ class AdminSettingController extends Controller
 
         $pickupAddress = trim((string) ($validated['pickup_address'] ?? ''));
         $pickupMapsUrl = trim((string) ($validated['pickup_maps_url'] ?? ''));
+        $closedDates = $request->has('closed_dates')
+            ? collect((array) ($validated['closed_dates'] ?? []))
+                ->map(static fn (mixed $d): string => trim((string) $d))
+                ->filter(static fn (string $d): bool => preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) === 1)
+                ->unique()
+                ->sort()
+                ->values()
+                ->all()
+            : $settings->closedDatesList();
 
         $settings->update([
             'whatsapp_number' => trim($validated['whatsapp_number']),
@@ -71,8 +89,24 @@ class AdminSettingController extends Controller
                 : (bool) ($settings->is_store_open ?? true),
             'open_hour' => $openParts['time'],
             'close_hour' => $closeParts['time'],
+            'closed_dates' => $closedDates,
             'pickup_address' => $pickupAddress !== '' ? $pickupAddress : ($settings->pickup_address ?: 'Jl. Kemang Timur No. 48, Kel. Bangka, Kec. Mampang Prapatan, Jakarta Selatan 12730'),
             'pickup_maps_url' => $pickupMapsUrl !== '' ? $pickupMapsUrl : null,
+            'instagram_handle' => $request->has('instagram_handle')
+                ? (trim((string) ($validated['instagram_handle'] ?? '')) ?: '@kueku.dapuribu')
+                : ($settings->instagram_handle ?: '@kueku.dapuribu'),
+            'contact_email' => $request->has('contact_email')
+                ? (trim((string) ($validated['contact_email'] ?? '')) ?: 'halo@kueku.id')
+                : ($settings->contact_email ?: 'halo@kueku.id'),
+            'kitchen_hours_weekday' => $request->has('kitchen_hours_weekday')
+                ? (trim((string) ($validated['kitchen_hours_weekday'] ?? '')) ?: '08.00 – 17.30 WIB')
+                : ($settings->kitchen_hours_weekday ?: '08.00 – 17.30 WIB'),
+            'kitchen_hours_saturday' => $request->has('kitchen_hours_saturday')
+                ? (trim((string) ($validated['kitchen_hours_saturday'] ?? '')) ?: '08.00 – 17.00 WIB')
+                : ($settings->kitchen_hours_saturday ?: '08.00 – 17.00 WIB'),
+            'kitchen_hours_sunday' => $request->has('kitchen_hours_sunday')
+                ? (trim((string) ($validated['kitchen_hours_sunday'] ?? '')) ?: '08.00 – 14.00 WIB (Pickup & PO)')
+                : ($settings->kitchen_hours_sunday ?: '08.00 – 14.00 WIB (Pickup & PO)'),
             'free_shipping_min' => (int) $validated['free_shipping_min'],
             'courier_fee' => (int) $validated['courier_fee'],
         ]);
@@ -176,6 +210,31 @@ class AdminSettingController extends Controller
         return response()->json([
             'settings' => $fresh->toApiArray(),
             'order_status' => $fresh->orderOperationalInfo(),
+        ]);
+    }
+
+    /**
+     * Delete only initial demo/seeder orders (KUE-2026-001..003) upon explicit admin confirmation.
+     */
+    public function clearSampleOrders(Request $request, OrderSlotService $orderSlotService): JsonResponse
+    {
+        if (! $request->boolean('confirm_clear')) {
+            return response()->json([
+                'error' => 'Konfirmasi penghapusan diperlukan sebelum membersihkan pesanan contoh.',
+            ], 422);
+        }
+
+        $demoCodes = ['KUE-2026-001', 'KUE-2026-002', 'KUE-2026-003'];
+        $sampleOrders = Order::query()->whereIn('order_code', $demoCodes)->get();
+
+        $deletedCount = 0;
+        foreach ($sampleOrders as $sampleOrder) {
+            $orderSlotService->deleteOrder($sampleOrder);
+            $deletedCount++;
+        }
+
+        return response()->json([
+            'deleted_count' => $deletedCount,
         ]);
     }
 }

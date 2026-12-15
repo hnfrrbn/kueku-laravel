@@ -71,7 +71,7 @@
                         <label class="mb-1 block text-xs font-bold text-[#3E2723]">Menu Kue *</label>
                         <select x-model="manualForm.product_id" @change="onManualProductChange()" class="w-full rounded-xl border border-[#E5D3C3] bg-white px-3 py-2 text-sm font-bold text-[#3E2723]">
                             <template x-for="p in products" :key="p.id">
-                                <option :value="p.id" :disabled="!p.is_active || p.remaining_slot <= 0" x-text="`${p.name} (Sisa ${p.remaining_slot} slot)`"></option>
+                                <option :value="p.id" :disabled="!p.is_active || manualRemainingSlot(p) <= 0" x-text="`${p.name} (Sisa ${manualRemainingSlot(p)} slot)`"></option>
                             </template>
                         </select>
                     </div>
@@ -95,8 +95,8 @@
                         </select>
                     </div>
                     <div>
-                        <label class="mb-1 block text-xs font-bold text-[#3E2723]" x-text="`Jumlah (Maks: ${manualSelectedProduct?.remaining_slot ?? 0}) *`"></label>
-                        <input type="number" min="1" :max="Math.max(1, manualSelectedProduct?.remaining_slot ?? 1)" x-model.number="manualForm.quantity" class="w-full rounded-xl border border-[#E5D3C3] bg-white px-3 py-2 text-sm font-extrabold text-[#3E2723] tabular-nums">
+                        <label class="mb-1 block text-xs font-bold text-[#3E2723]" x-text="`Jumlah (Maks tgl ini: ${manualSelectedRemainingSlot}) *`"></label>
+                        <input type="number" min="1" :max="Math.max(1, manualSelectedRemainingSlot)" x-model.number="manualForm.quantity" class="w-full rounded-xl border border-[#E5D3C3] bg-white px-3 py-2 text-sm font-extrabold text-[#3E2723] tabular-nums">
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-bold text-[#3E2723]">Catatan Kue</label>
@@ -141,7 +141,8 @@
                     <div>
                         <label class="mb-1 block text-xs font-bold text-[#3E2723]">Status Awal</label>
                         <select x-model="manualForm.initial_status" class="w-full rounded-xl border border-[#E5D3C3] bg-white px-3 py-2 text-sm text-[#3E2723]">
-                            <option value="diproses">Diproses (Sudah Lunas)</option>
+                            <option value="lunas">Sudah Lunas (Masuk Antrean)</option>
+                            <option value="diproses">Langsung Diproses / Dipanggang</option>
                             <option value="menunggu_bayar">Menunggu Bayar WA</option>
                         </select>
                     </div>

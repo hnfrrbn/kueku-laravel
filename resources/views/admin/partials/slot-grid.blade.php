@@ -74,8 +74,8 @@
                                         <span class="rounded-md bg-[#F7EFE9] px-2 py-0.5 text-[10px] font-extrabold tracking-wider text-[#B45309] uppercase" x-text="row.category"></span>
                                         <span
                                             class="rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold"
-                                            :class="(!row.is_active || row.remaining_slot === 0) ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-800'"
-                                            x-text="!row.is_active ? 'Habis / Nonaktif' : `Sisa ${row.remaining_slot} Slot`"
+                                            :class="(!row.is_active || row.daily_quota <= 0 || row.remaining_slot === 0) ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-800'"
+                                            x-text="(!row.is_active || row.daily_quota <= 0) ? 'Habis / Nonaktif' : (row.remaining_slot === 0 ? 'Penuh (0 Slot)' : `Sisa ${row.remaining_slot} Slot`)"
                                         ></span>
                                     </div>
 
@@ -91,6 +91,11 @@
                                 <div class="min-w-0 flex-1">
                                     <p class="mb-2 text-[11px] font-bold tracking-wide text-[#8D6E63] uppercase">Pilih / Cek Slot Harian:</p>
                                     <div class="flex flex-wrap items-center gap-1.5">
+                                        <template x-if="row.total_boxes === 0">
+                                            <span class="rounded-lg border border-dashed border-[#D7BFA6] bg-[#FDF8F5] px-3 py-1.5 text-xs font-semibold text-[#8D6E63]">
+                                                Kuota harian diatur 0 (tidak ada slot tersedia).
+                                            </span>
+                                        </template>
                                         <template x-for="num in row.total_boxes" :key="num">
                                             <div>
                                                 <template x-if="row.booked_slots[num - 1]">

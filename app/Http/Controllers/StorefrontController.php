@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\OrderStatus;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\StoreSetting;
 use App\Models\Testimonial;
 use App\Services\OrderSlotService;
+use Carbon\CarbonImmutable;
 use DomainException;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -28,15 +31,15 @@ class StorefrontController extends Controller
         $settings = StoreSetting::current();
         $poCutoff = $settings->poCutoffInfo();
         $orderStatus = $settings->orderOperationalInfo();
+        $defaultPoDate = $poCutoff['min_delivery_date'];
 
-        $products = Product::query()
-            ->where('is_active', true)
-            ->where('is_bundle', false)
-            ->orderBy('id')
-            ->get()
-            ->map(static fn (Product $product): array => $product->toApiArray())
-            ->values()
-            ->all();
+        $activeProductModels = $this->activeSingleProducts();
+        $slotMetaMap = $this->orderSlotService->upcomingSlotMetadataForProducts($activeProductModels, $defaultPoDate);
+        $defaultSlotMap = array_map(
+            static fn (array $meta): int => $meta['remaining_slot'],
+            $slotMetaMap
+        );
+        $products = $this->mapProductsWithSlots($activeProductModels, $slotMetaMap);
 
         $testimonials = Testimonial::query()
             ->orderByDesc('id')
@@ -71,32 +74,51 @@ class StorefrontController extends Controller
             'settings' => $settings->toApiArray(),
             'poCutoff' => $poCutoff,
             'orderStatus' => $orderStatus,
+            'selectedDate' => $defaultPoDate,
+            'selectedDateSlots' => (object) $defaultSlotMap,
             'faqs' => $faqs,
         ]);
     }
 
     /**
-     * Return active products with real-time remaining slots.
+     * Return active products with real-time dynamic remaining slots (defaulting to earliest active PO date, plus requested pickup date map).
      */
-    public function products(): JsonResponse
+    public function products(Request $request): JsonResponse
     {
         $this->orderSlotService->expireOverdueOrders();
 
         $settings = StoreSetting::current();
-        $products = Product::query()
-            ->where('is_active', true)
-            ->where('is_bundle', false)
-            ->orderBy('id')
-            ->get()
-            ->map(static fn (Product $product): array => $product->toApiArray())
-            ->values()
-            ->all();
+        $poCutoff = $settings->poCutoffInfo();
+        $defaultPoDate = $poCutoff['min_delivery_date'];
+
+        $rawDate = trim((string) ($request->query('date') ?? $request->query('pickup_date') ?? ''));
+        $selectedDate = $defaultPoDate;
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawDate) === 1) {
+            $parsed = CarbonImmutable::createFromFormat('Y-m-d', $rawDate, 'Asia/Jakarta');
+            if ($parsed !== false && $parsed->format('Y-m-d') === $rawDate) {
+                $selectedDate = $rawDate;
+            }
+        }
+
+        $activeProductModels = $this->activeSingleProducts();
+        $slotMetaMap = $this->orderSlotService->upcomingSlotMetadataForProducts($activeProductModels, $defaultPoDate);
+        $defaultSlotMap = array_map(
+            static fn (array $meta): int => $meta['remaining_slot'],
+            $slotMetaMap
+        );
+        $selectedSlotMap = $selectedDate === $defaultPoDate
+            ? $defaultSlotMap
+            : $this->orderSlotService->remainingSlotsForDate($activeProductModels, $selectedDate);
+
+        $products = $this->mapProductsWithSlots($activeProductModels, $slotMetaMap);
 
         return response()
             ->json([
                 'products' => $products,
+                'selected_date' => $selectedDate,
+                'selected_date_slots' => (object) $selectedSlotMap,
                 'settings' => $settings->toApiArray(),
-                'po_cutoff' => $settings->poCutoffInfo(),
+                'po_cutoff' => $poCutoff,
                 'order_status' => $settings->orderOperationalInfo(),
             ])
             ->header('Cache-Control', 'no-store');
@@ -161,18 +183,23 @@ class StorefrontController extends Controller
             return response()->json(['error' => $e->getMessage()], 422);
         }
 
-        $products = Product::query()
-            ->where('is_active', true)
-            ->where('is_bundle', false)
-            ->orderBy('id')
-            ->get()
-            ->map(static fn (Product $product): array => $product->toApiArray())
-            ->values()
-            ->all();
+        $defaultPoDate = StoreSetting::current()->poCutoffInfo()['min_delivery_date'];
+        $activeProductModels = $this->activeSingleProducts();
+        $slotMetaMap = $this->orderSlotService->upcomingSlotMetadataForProducts($activeProductModels, $defaultPoDate);
+        $defaultSlotMap = array_map(
+            static fn (array $meta): int => $meta['remaining_slot'],
+            $slotMetaMap
+        );
+        $orderDate = $order->delivery_date?->format('Y-m-d') ?? $defaultPoDate;
+        $selectedSlotMap = $orderDate === $defaultPoDate
+            ? $defaultSlotMap
+            : $this->orderSlotService->remainingSlotsForDate($activeProductModels, $orderDate);
 
         return response()->json([
             'order' => $order->toApiArray(),
-            'products' => $products,
+            'products' => $this->mapProductsWithSlots($activeProductModels, $slotMetaMap),
+            'selected_date' => $orderDate,
+            'selected_date_slots' => (object) $selectedSlotMap,
         ], 201);
     }
 
@@ -225,18 +252,13 @@ class StorefrontController extends Controller
             return response()->json(['error' => $e->getMessage()], 422);
         }
 
-        $products = Product::query()
-            ->where('is_active', true)
-            ->where('is_bundle', false)
-            ->orderBy('id')
-            ->get()
-            ->map(static fn (Product $product): array => $product->toApiArray())
-            ->values()
-            ->all();
+        $defaultPoDate = StoreSetting::current()->poCutoffInfo()['min_delivery_date'];
+        $activeProductModels = $this->activeSingleProducts();
+        $slotMetaMap = $this->orderSlotService->upcomingSlotMetadataForProducts($activeProductModels, $defaultPoDate);
 
         return response()->json([
             'order' => $updated->toApiArray(),
-            'products' => $products,
+            'products' => $this->mapProductsWithSlots($activeProductModels, $slotMetaMap),
         ]);
     }
 
@@ -257,18 +279,46 @@ class StorefrontController extends Controller
 
         $updated = $this->orderSlotService->expireOrderOnTimeout($order);
 
-        $products = Product::query()
-            ->where('is_active', true)
-            ->where('is_bundle', false)
-            ->orderBy('id')
-            ->get()
-            ->map(static fn (Product $product): array => $product->toApiArray())
-            ->values()
-            ->all();
+        $defaultPoDate = StoreSetting::current()->poCutoffInfo()['min_delivery_date'];
+        $activeProductModels = $this->activeSingleProducts();
+        $slotMetaMap = $this->orderSlotService->upcomingSlotMetadataForProducts($activeProductModels, $defaultPoDate);
 
         return response()->json([
             'order' => $updated->toApiArray(),
-            'products' => $products,
+            'products' => $this->mapProductsWithSlots($activeProductModels, $slotMetaMap),
         ]);
+    }
+
+    /**
+     * Query active non-bundle storefront products ordered consistently.
+     *
+     * @return EloquentCollection<int, Product>
+     */
+    private function activeSingleProducts(): EloquentCollection
+    {
+        return Product::query()
+            ->where('is_active', true)
+            ->where('is_bundle', false)
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * Map products to API arrays using dynamic remaining slots and upcoming full/available metadata.
+     *
+     * @param  EloquentCollection<int, Product>  $products
+     * @param  array<int, array<string, mixed>>  $slotMetaMap
+     * @return list<array<string, mixed>>
+     */
+    private function mapProductsWithSlots(EloquentCollection $products, array $slotMetaMap): array
+    {
+        return $products
+            ->map(static function (Product $product) use ($slotMetaMap): array {
+                $meta = $slotMetaMap[$product->id] ?? [];
+
+                return $product->toApiArray($meta['remaining_slot'] ?? null, $meta);
+            })
+            ->values()
+            ->all();
     }
 }

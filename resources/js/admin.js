@@ -30,10 +30,17 @@ export function registerAdminComponent(Alpine) {
         promos: initialPayload.promos || [],
         settings: initialPayload.settings || {},
         orderStatus: initialPayload.order_status || {},
+        testimonials: initialPayload.testimonials || [],
+        releaseChecklist: initialPayload.release_checklist || {},
+        clearingSampleOrders: false,
 
         selectedMonth: initialPayload.summary?.selected_month || '',
         slotDate: initialPayload.slot_date || initialPayload.summary?.today_date || '',
         loadingDashboard: false,
+        autoRefreshEnabled: true,
+        soundAlertEnabled: true,
+        knownOrderIds: (initialPayload.orders || []).map((o) => Number(o.id)),
+        newOrderAlertBanner: null,
         busyOrderId: null,
         tableError: null,
         toastMessage: null,
@@ -55,7 +62,20 @@ export function registerAdminComponent(Alpine) {
         printLabelOrder: null,
         menuModalOpen: false,
         menuTab: 'all',
+        testimonialModalOpen: false,
+        testimonialFormOpen: false,
+        editingTestimonialId: null,
+        testimonialForm: {
+            customer_name: '',
+            city: '',
+            ordered_item: '',
+            rating: 5,
+            quote: '',
+        },
+        testimonialSaving: false,
+        testimonialError: null,
         settingsModalOpen: false,
+        newClosedDateInput: '',
 
         // Manual order form
         manualForm: {
@@ -72,7 +92,7 @@ export function registerAdminComponent(Alpine) {
             address: 'Ambil langsung di Dapur Ibu Kueku',
             greeting_card: '',
             payment_method: 'SeaBank',
-            initial_status: 'diproses',
+            initial_status: 'lunas',
         },
         manualSubmitting: false,
         manualError: null,
@@ -85,6 +105,7 @@ export function registerAdminComponent(Alpine) {
             category: 'Brownies',
             description: '',
             portion_info: '± 10–20 potong (4–10 orang)',
+            allergen_info: '',
             image: '/images/fudgy-brownies-sekat.jpg',
             badge: '',
             original_price: '',
@@ -153,9 +174,58 @@ export function registerAdminComponent(Alpine) {
                     } else {
                         this.menuModalOpen = false;
                     }
+                    if (this.testimonialFormOpen) {
+                        this.testimonialFormOpen = false;
+                    } else {
+                        this.testimonialModalOpen = false;
+                    }
                     this.settingsModalOpen = false;
                 }
             });
+
+            window.setInterval(() => {
+                if (!document.hidden && this.autoRefreshEnabled) {
+                    this.refreshDashboard({ silent: true });
+                }
+            }, 30000);
+
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden && this.autoRefreshEnabled) {
+                    this.refreshDashboard({ silent: true });
+                }
+            });
+        },
+
+        playNewOrderChime() {
+            if (!this.soundAlertEnabled) {
+                return;
+            }
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) {
+                    return;
+                }
+                const ctx = new AudioCtx();
+                const now = ctx.currentTime;
+                [587.33, 880].forEach((freq, idx) => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+                    gain.gain.setValueAtTime(0.08, now + idx * 0.14);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.25);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(now + idx * 0.14);
+                    osc.stop(now + idx * 0.14 + 0.26);
+                });
+            } catch {
+                // Ignore AudioContext blocks before user interaction
+            }
+        },
+
+        dismissNewOrderBanner() {
+            this.newOrderAlertBanner = null;
         },
 
         showToast(msg) {
@@ -177,7 +247,7 @@ export function registerAdminComponent(Alpine) {
         },
 
         buyerWaUrl(order) {
-            return buildBuyerStatusWhatsAppUrl(order);
+            return buildBuyerStatusWhatsAppUrl(order, this.settings);
         },
 
         slotWaUrl(detail) {
@@ -186,8 +256,10 @@ export function registerAdminComponent(Alpine) {
             return `https://wa.me/${phone62}?text=${encodeURIComponent(msg)}`;
         },
 
-        async refreshDashboard() {
-            this.loadingDashboard = true;
+        async refreshDashboard({ silent = false } = {}) {
+            if (!silent) {
+                this.loadingDashboard = true;
+            }
             try {
                 const params = new URLSearchParams({
                     month: this.selectedMonth || '',
@@ -205,15 +277,33 @@ export function registerAdminComponent(Alpine) {
                     return;
                 }
                 const data = await res.json();
+                const incomingOrders = data.orders || [];
+                const knownSet = new Set(this.knownOrderIds || []);
+                const incomingNew = incomingOrders.filter((o) => !knownSet.has(Number(o.id)));
+                this.knownOrderIds = incomingOrders.map((o) => Number(o.id));
+
+                if (silent && incomingNew.length > 0) {
+                    const newest = incomingNew[0];
+                    this.newOrderAlertBanner = {
+                        count: incomingNew.length,
+                        latestCode: newest.order_code,
+                        customerName: newest.customer_name,
+                    };
+                    this.showToast(`Pesanan baru masuk: #${newest.order_code} (${newest.customer_name})`);
+                    this.playNewOrderChime();
+                }
+
                 this.summary = data.summary || this.summary;
                 this.reports = data.reports || this.reports;
                 this.kitchenPrep = data.kitchen_prep || this.kitchenPrep;
                 this.slots = data.slots || [];
-                this.orders = data.orders || [];
+                this.orders = incomingOrders;
                 this.products = data.products || [];
                 this.promos = data.promos || [];
+                this.testimonials = data.testimonials || this.testimonials;
                 this.settings = data.settings || this.settings;
                 this.orderStatus = data.order_status || this.orderStatus;
+                this.releaseChecklist = data.release_checklist || this.releaseChecklist;
                 if (data.slot_date) {
                     this.slotDate = data.slot_date;
                 }
@@ -221,7 +311,9 @@ export function registerAdminComponent(Alpine) {
                     this.selectedMonth = data.summary.selected_month;
                 }
             } finally {
-                this.loadingDashboard = false;
+                if (!silent) {
+                    this.loadingDashboard = false;
+                }
             }
         },
 
@@ -367,8 +459,45 @@ export function registerAdminComponent(Alpine) {
         },
 
         // --- Manual Order Modal ---
+        manualRemainingSlot(product, targetDate = null) {
+            if (!product || !product.is_active) {
+                return 0;
+            }
+            const dailyQuota = Math.max(0, Number(product.daily_quota ?? 0));
+            const date = targetDate || this.manualForm.delivery_date || this.slotDate || this.summary?.today_date || '';
+            if (!date) {
+                return dailyQuota;
+            }
+            const nowMs = Date.now();
+            let used = 0;
+            for (const order of this.orders) {
+                if (order.status === 'dibatalkan' || order.delivery_date !== date) {
+                    continue;
+                }
+                if (
+                    order.status === 'menunggu_bayar'
+                    && !order.payment_confirmed_by_buyer
+                    && order.expires_at
+                    && new Date(order.expires_at).getTime() <= nowMs
+                ) {
+                    continue;
+                }
+                for (const item of order.items || []) {
+                    if (Number(item.product_id) === Number(product.id)) {
+                        used += Number(item.quantity || 0);
+                    }
+                }
+            }
+            return Math.max(0, dailyQuota - used);
+        },
+
+        get manualSelectedRemainingSlot() {
+            return this.manualRemainingSlot(this.manualSelectedProduct);
+        },
+
         openManualOrderModal(productId = null, targetDate = null) {
-            const activeAvailable = this.products.filter((p) => p.is_active && p.remaining_slot > 0);
+            const resolvedDate = targetDate || this.slotDate || this.summary?.today_date || '';
+            const activeAvailable = this.products.filter((p) => p.is_active && this.manualRemainingSlot(p, resolvedDate) > 0);
             const chosen = this.products.find((p) => p.id === Number(productId))
                 || activeAvailable[0]
                 || this.products[0]
@@ -383,12 +512,12 @@ export function registerAdminComponent(Alpine) {
                 quantity: 1,
                 note: '',
                 delivery_method: 'Ambil di Rumah',
-                delivery_date: targetDate || this.slotDate || this.summary?.today_date || '',
+                delivery_date: resolvedDate,
                 delivery_session: 'Pagi 08.00-11.00',
                 address: 'Ambil langsung di Dapur Ibu Kueku',
                 greeting_card: '',
                 payment_method: 'SeaBank',
-                initial_status: 'diproses',
+                initial_status: 'lunas',
             };
             this.manualError = null;
             this.manualModalOpen = true;
@@ -438,8 +567,9 @@ export function registerAdminComponent(Alpine) {
                 this.manualError = 'Nama pemesan dan nomor WhatsApp wajib diisi.';
                 return;
             }
-            if (this.manualForm.quantity < 1 || this.manualForm.quantity > prod.remaining_slot) {
-                this.manualError = `Jumlah kue harus antara 1 sampai ${prod.remaining_slot} slot tersisa.`;
+            const maxForDate = this.manualRemainingSlot(prod);
+            if (this.manualForm.quantity < 1 || this.manualForm.quantity > maxForDate) {
+                this.manualError = `Jumlah kue harus antara 1 sampai ${maxForDate} slot tersisa pada tanggal ini.`;
                 return;
             }
 
@@ -478,6 +608,9 @@ export function registerAdminComponent(Alpine) {
                 if (!res.ok) {
                     this.manualError = data.error || data.message || 'Gagal menyimpan pesanan manual.';
                     return;
+                }
+                if (data.order?.id) {
+                    this.knownOrderIds = Array.from(new Set([...(this.knownOrderIds || []), Number(data.order.id)]));
                 }
                 this.manualModalOpen = false;
                 await this.refreshDashboard();
@@ -602,6 +735,7 @@ export function registerAdminComponent(Alpine) {
                 category: 'Brownies',
                 description: '',
                 portion_info: '± 10–20 potong (4–10 orang)',
+                allergen_info: '',
                 image: '/images/fudgy-brownies-sekat.jpg',
                 badge: '',
                 original_price: '',
@@ -630,12 +764,13 @@ export function registerAdminComponent(Alpine) {
                 category: product.category,
                 description: product.description,
                 portion_info: product.portion_info || '',
+                allergen_info: product.allergen_info || '',
                 image: product.image || '/images/fudgy-brownies-sekat.jpg',
                 badge: product.badge || '',
                 original_price: product.original_price || '',
                 is_bundle: Boolean(product.is_bundle),
-                min_order: product.min_order || 1,
-                daily_quota: product.daily_quota || 12,
+                min_order: product.min_order ?? 1,
+                daily_quota: product.daily_quota ?? 12,
                 remaining_slot: product.remaining_slot ?? 0,
                 is_active: Boolean(product.is_active),
                 variants: JSON.parse(JSON.stringify(product.variants || [])),
@@ -708,12 +843,13 @@ export function registerAdminComponent(Alpine) {
                     category: this.productForm.category,
                     description: this.productForm.description,
                     portion_info: this.productForm.portion_info,
+                    allergen_info: this.productForm.allergen_info || '',
                     image: this.productForm.image,
                     badge: this.productForm.badge,
                     original_price: this.productForm.original_price ? Number(this.productForm.original_price) : null,
                     is_bundle: Boolean(this.productForm.is_bundle),
-                    min_order: Number(this.productForm.min_order || 1),
-                    daily_quota: Number(this.productForm.daily_quota || 12),
+                    min_order: Number(this.productForm.min_order ?? 1),
+                    daily_quota: Number(this.productForm.daily_quota ?? 12),
                     remaining_slot: Number(this.productForm.remaining_slot ?? 0),
                     is_active: Boolean(this.productForm.is_active),
                     variants: this.productForm.variants.map((v) => ({
@@ -802,11 +938,36 @@ export function registerAdminComponent(Alpine) {
                 is_store_open: this.settings.is_store_open !== undefined ? Boolean(this.settings.is_store_open) : true,
                 open_hour: this.settings.open_hour || '07:00',
                 close_hour: this.settings.close_hour || '20:00',
+                closed_dates: Array.isArray(this.settings.closed_dates) ? [...this.settings.closed_dates] : [],
                 pickup_address: this.settings.pickup_address || 'Jl. Kemang Timur No. 48, Kel. Bangka, Kec. Mampang Prapatan, Jakarta Selatan 12730',
                 pickup_maps_url: this.settings.pickup_maps_url || '',
+                instagram_handle: this.settings.instagram_handle || '@kueku.dapuribu',
+                contact_email: this.settings.contact_email || 'halo@kueku.id',
+                kitchen_hours_weekday: this.settings.kitchen_hours_weekday || '08.00 – 17.30 WIB',
+                kitchen_hours_saturday: this.settings.kitchen_hours_saturday || '08.00 – 17.00 WIB',
+                kitchen_hours_sunday: this.settings.kitchen_hours_sunday || '08.00 – 14.00 WIB (Pickup & PO)',
                 free_shipping_min: this.settings.free_shipping_min ?? 250000,
                 courier_fee: this.settings.courier_fee ?? 15000,
             };
+            this.newClosedDateInput = '';
+        },
+
+        addClosedDate() {
+            const raw = String(this.newClosedDateInput || '').trim();
+            if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+                return;
+            }
+            const current = Array.isArray(this.settingsForm.closed_dates) ? [...this.settingsForm.closed_dates] : [];
+            if (!current.includes(raw)) {
+                current.push(raw);
+                current.sort();
+                this.settingsForm.closed_dates = current;
+            }
+            this.newClosedDateInput = '';
+        },
+
+        removeClosedDate(dateIso) {
+            this.settingsForm.closed_dates = (this.settingsForm.closed_dates || []).filter((d) => d !== dateIso);
         },
 
         openSettingsModal() {
@@ -1006,6 +1167,109 @@ export function registerAdminComponent(Alpine) {
             }
             this.passwordForm = { current_password: '', new_password: '' };
             this.passwordMsg = 'Kata sandi admin berhasil diperbarui.';
+            await this.refreshDashboard();
+        },
+
+        async clearSampleOrders() {
+            if (!window.confirm('Hapus pesanan contoh KUE-2026-001 s.d. KUE-2026-003 dari database agar laporan siap untuk penjualan nyata?')) {
+                return;
+            }
+            this.clearingSampleOrders = true;
+            try {
+                const res = await fetch('/admin/api/maintenance/clear-sample-orders', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': getCsrfToken(),
+                    },
+                    body: JSON.stringify({ confirm_clear: true }),
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    await this.refreshDashboard();
+                    this.showToast(`${data.deleted_count ?? 0} pesanan contoh dihapus.`);
+                }
+            } finally {
+                this.clearingSampleOrders = false;
+            }
+        },
+
+        // --- Testimonials Management ---
+        openCreateTestimonialForm() {
+            this.editingTestimonialId = null;
+            this.testimonialError = null;
+            this.testimonialForm = {
+                customer_name: '',
+                city: '',
+                ordered_item: '',
+                rating: 5,
+                quote: '',
+            };
+            this.testimonialFormOpen = true;
+        },
+
+        openEditTestimonialForm(item) {
+            this.editingTestimonialId = item.id;
+            this.testimonialError = null;
+            this.testimonialForm = {
+                customer_name: item.customer_name || '',
+                city: item.city || '',
+                ordered_item: item.ordered_item || '',
+                rating: Number(item.rating || 5),
+                quote: item.quote || '',
+            };
+            this.testimonialFormOpen = true;
+        },
+
+        async saveTestimonial() {
+            this.testimonialSaving = true;
+            this.testimonialError = null;
+            try {
+                const url = this.editingTestimonialId
+                    ? `/admin/api/testimonials/${this.editingTestimonialId}`
+                    : '/admin/api/testimonials';
+                const method = this.editingTestimonialId ? 'PUT' : 'POST';
+                const res = await fetch(url, {
+                    method,
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': getCsrfToken(),
+                    },
+                    body: JSON.stringify(this.testimonialForm),
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    const firstErr = data.errors ? Object.values(data.errors)[0]?.[0] : null;
+                    this.testimonialError = data.error || firstErr || 'Gagal menyimpan testimoni.';
+                    return;
+                }
+                this.testimonialFormOpen = false;
+                await this.refreshDashboard();
+                this.showToast('Testimoni pelanggan berhasil disimpan.');
+            } catch {
+                this.testimonialError = 'Gagal terhubung ke server.';
+            } finally {
+                this.testimonialSaving = false;
+            }
+        },
+
+        async deleteTestimonial(item) {
+            if (!window.confirm(`Hapus testimoni dari "${item.customer_name}"?`)) {
+                return;
+            }
+            const res = await fetch(`/admin/api/testimonials/${item.id}`, {
+                method: 'DELETE',
+                headers: {
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': getCsrfToken(),
+                },
+            });
+            if (res.ok) {
+                await this.refreshDashboard();
+                this.showToast(`Testimoni "${item.customer_name}" dihapus.`);
+            }
         },
     }));
 }

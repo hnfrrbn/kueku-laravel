@@ -16,6 +16,17 @@
             <div class="flex shrink-0 items-center gap-2">
                 <button
                     type="button"
+                    @click="soundAlertEnabled = !soundAlertEnabled"
+                    :title="soundAlertEnabled ? 'Matikan suara notif pesanan baru' : 'Aktifkan suara notif pesanan baru'"
+                    class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold transition-colors"
+                    :class="soundAlertEnabled ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-100' : 'border-white/20 bg-white/5 text-[#EFE3D8]/75'"
+                >
+                    <span class="inline-block h-1.5 w-1.5 rounded-full" :class="soundAlertEnabled ? 'bg-emerald-400' : 'bg-gray-400'"></span>
+                    <span class="hidden md:inline" x-text="soundAlertEnabled ? 'Auto • Suara' : 'Auto • Hening'"></span>
+                </button>
+
+                <button
+                    type="button"
                     @click="refreshDashboard()"
                     class="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-[#FDF8F5] hover:bg-white/20"
                 >
@@ -54,6 +65,14 @@
                 class="inline-flex items-center gap-1.5 rounded-full border border-[#E5D3C3] bg-[#FDF8F5] px-4 py-2 text-xs font-bold text-[#3E2723] transition-colors hover:border-[#D97706] hover:bg-[#FEF3C7] sm:text-sm"
             >
                 <span>Kelola Menu Kue</span>
+            </button>
+
+            <button
+                type="button"
+                @click="testimonialModalOpen = true"
+                class="inline-flex items-center gap-1.5 rounded-full border border-[#E5D3C3] bg-[#FDF8F5] px-4 py-2 text-xs font-bold text-[#3E2723] transition-colors hover:border-[#D97706] hover:bg-[#FEF3C7] sm:text-sm"
+            >
+                <span>Kelola Testimoni</span>
             </button>
 
             <button

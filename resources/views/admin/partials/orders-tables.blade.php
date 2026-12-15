@@ -81,7 +81,7 @@
                                         <button
                                             type="button"
                                             :disabled="busyOrderId === order.id"
-                                            @click="changeOrderStatus(order, 'diproses')"
+                                            @click="changeOrderStatus(order, 'lunas')"
                                             class="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-50"
                                         >Lunas / ACC</button>
                                         <button
@@ -138,6 +138,7 @@
             >
                 <option value="Semua">Semua Status</option>
                 <option value="menunggu_bayar">Menunggu Bayar</option>
+                <option value="lunas">Lunas</option>
                 <option value="diproses">Diproses / Dipanggang</option>
                 <option value="siap_kirim">Siap Diambil</option>
                 <option value="selesai">Selesai</option>
@@ -229,9 +230,18 @@
                                             <button
                                                 type="button"
                                                 :disabled="busyOrderId === order.id"
-                                                @click="changeOrderStatus(order, 'diproses')"
+                                                @click="changeOrderStatus(order, 'lunas')"
                                                 class="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-emerald-700 disabled:opacity-50"
-                                            >ACC</button>
+                                            >Lunas / ACC</button>
+                                        </template>
+
+                                        <template x-if="order.status === 'lunas'">
+                                            <button
+                                                type="button"
+                                                :disabled="busyOrderId === order.id"
+                                                @click="changeOrderStatus(order, 'diproses')"
+                                                class="rounded-lg bg-sky-600 px-2.5 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-sky-700 disabled:opacity-50"
+                                            >Proses / Panggang</button>
                                         </template>
 
                                         <template x-if="order.status === 'diproses'">
@@ -248,7 +258,7 @@
                                                 type="button"
                                                 :disabled="busyOrderId === order.id"
                                                 @click="changeOrderStatus(order, 'selesai')"
-                                                class="rounded-lg bg-sky-600 px-2.5 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-sky-700 disabled:opacity-50"
+                                                class="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-emerald-700 disabled:opacity-50"
                                             >Selesai</button>
                                         </template>
 

@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminOrderController;
 use App\Http\Controllers\Admin\AdminProductController;
 use App\Http\Controllers\Admin\AdminSettingController;
+use App\Http\Controllers\Admin\AdminTestimonialController;
 use App\Http\Controllers\StorefrontController;
 use Illuminate\Support\Facades\Route;
 
@@ -53,10 +54,15 @@ Route::prefix('admin')->group(function (): void {
             Route::patch('/products/{product}/toggle', [AdminProductController::class, 'toggle'])->name('admin.api.products.toggle');
             Route::delete('/products/{product}', [AdminProductController::class, 'destroy'])->name('admin.api.products.destroy');
 
+            Route::post('/testimonials', [AdminTestimonialController::class, 'store'])->name('admin.api.testimonials.store');
+            Route::put('/testimonials/{testimonial}', [AdminTestimonialController::class, 'update'])->name('admin.api.testimonials.update');
+            Route::delete('/testimonials/{testimonial}', [AdminTestimonialController::class, 'destroy'])->name('admin.api.testimonials.destroy');
+
             Route::put('/settings', [AdminSettingController::class, 'update'])->name('admin.api.settings.update');
             Route::patch('/settings/store-status', [AdminSettingController::class, 'toggleStoreStatus'])->name('admin.api.settings.store-status');
             Route::post('/settings/qris', [AdminSettingController::class, 'uploadQris'])->name('admin.api.settings.qris');
             Route::post('/change-password', [AdminSettingController::class, 'changePassword'])->name('admin.api.change-password');
+            Route::post('/maintenance/clear-sample-orders', [AdminSettingController::class, 'clearSampleOrders'])->name('admin.api.maintenance.clear-sample-orders');
         });
     });
 });

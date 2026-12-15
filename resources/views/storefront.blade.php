@@ -9,6 +9,8 @@
         settings: @js($settings),
         poCutoff: @js($poCutoff),
         orderStatus: @js($orderStatus),
+        selectedDate: @js($selectedDate),
+        selectedDateSlots: @js($selectedDateSlots),
     })"
     class="flex min-h-[100dvh] flex-col overflow-x-clip"
 >
@@ -62,6 +64,79 @@
     @include('storefront.partials.cart-drawer')
     @include('storefront.partials.payment-modal')
     @include('storefront.partials.track-modal')
+
+    <!-- Printable Buyer Order Receipt (Nota Pesanan / PDF) -->
+    <div id="printable-buyer-receipt" class="hidden space-y-5 bg-white p-6 text-[#3E2723]">
+        <template x-if="receiptOrder">
+            <div class="mx-auto max-w-2xl space-y-4">
+                <div class="flex items-start justify-between border-b-2 border-[#3E2723] pb-4">
+                    <div>
+                        <h1 class="font-display text-2xl font-extrabold">KUEKU • DAPUR IBU</h1>
+                        <p class="text-xs font-semibold text-[#5D4037]">Nota Pembelian Pre-Order (Self-Pickup)</p>
+                        <p class="mt-1 text-[11px] text-[#5D4037]" x-text="settings.pickup_address || 'Jl. Kemang Timur No. 48, Jakarta Selatan'"></p>
+                    </div>
+                    <div class="text-right text-xs">
+                        <p class="font-mono text-lg font-extrabold text-[#D97706]" x-text="`#${receiptOrder.order_code}`"></p>
+                        <p class="font-bold text-[#3E2723]" x-text="`Status: ${receiptOrder.status_label}`"></p>
+                        <p class="text-[#8D6E63]" x-text="`Waktu Pesan: ${receiptOrder.created_wib || '-'}`"></p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 rounded-xl border border-[#E5D3C3] bg-[#FDF8F5] p-3.5 text-xs">
+                    <div class="space-y-1">
+                        <p class="text-[10px] font-bold tracking-wider text-[#8D6E63] uppercase">Data Pemesan</p>
+                        <p class="font-bold text-[#3E2723]" x-text="receiptOrder.customer_name"></p>
+                        <p class="text-[#5D4037]" x-text="`WA: ${receiptOrder.customer_phone}`"></p>
+                    </div>
+                    <div class="space-y-1">
+                        <p class="text-[10px] font-bold tracking-wider text-[#8D6E63] uppercase">Jadwal &amp; Pengambilan</p>
+                        <p class="font-bold text-[#3E2723]" x-text="`${formatDate(receiptOrder.delivery_date)} (${receiptOrder.delivery_session})`"></p>
+                        <p class="text-[#5D4037]">Metode: Ambil di Rumah (Gratis) • Bayar: <strong x-text="receiptOrder.payment_method"></strong></p>
+                    </div>
+                </div>
+
+                <table class="w-full border-collapse border border-[#D7BFA6] text-left text-xs">
+                    <thead class="bg-[#F7EFE9]">
+                        <tr class="divide-x divide-[#D7BFA6] border-b border-[#D7BFA6]">
+                            <th class="px-3 py-2">Kue &amp; Varian</th>
+                            <th class="px-3 py-2 text-center">Qty</th>
+                            <th class="px-3 py-2 text-right">Harga</th>
+                            <th class="px-3 py-2 text-right">Subtotal</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-[#D7BFA6]">
+                        <template x-for="item in (receiptOrder.items || [])" :key="item.id">
+                            <tr class="divide-x divide-[#D7BFA6]">
+                                <td class="px-3 py-2">
+                                    <p class="font-bold text-[#3E2723]" x-text="item.product_name"></p>
+                                    <p class="text-[11px] text-[#5D4037]" x-text="`${item.variant_name} • ${item.topping_name}${item.note ? ' (' + item.note + ')' : ''}`"></p>
+                                </td>
+                                <td class="px-3 py-2 text-center font-bold tabular-nums" x-text="item.quantity"></td>
+                                <td class="px-3 py-2 text-right tabular-nums" x-text="formatRupiah(item.price)"></td>
+                                <td class="px-3 py-2 text-right font-bold tabular-nums" x-text="formatRupiah(item.subtotal)"></td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+
+                <div class="flex items-center justify-between border-t-2 border-[#3E2723] pt-3 text-sm font-extrabold">
+                    <span>Total Pembayaran (Ongkir Gratis)</span>
+                    <span class="font-display text-lg tabular-nums" x-text="formatRupiah(receiptOrder.total_amount)"></span>
+                </div>
+
+                <template x-if="receiptOrder.greeting_card">
+                    <div class="rounded-xl border border-dashed border-[#D97706] bg-[#FEF3C7]/40 p-3 text-xs">
+                        <span class="font-bold text-[#B45309]">Kartu Ucapan:</span>
+                        <span class="italic" x-text="`“${receiptOrder.greeting_card}”`"></span>
+                    </div>
+                </template>
+
+                <p class="pt-2 text-center text-[11px] text-[#8D6E63]">
+                    Terima kasih telah memesan di Kueku • Dapur Ibu Artisanal Home Bakery. Tunjukkan nota atau kode pesanan ini saat pengambilan.
+                </p>
+            </div>
+        </template>
+    </div>
 
     <!-- Toast Notification -->
     <div

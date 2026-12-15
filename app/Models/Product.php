@@ -16,6 +16,7 @@ class Product extends Model
         'category',
         'description',
         'portion_info',
+        'allergen_info',
         'image',
         'variants',
         'toppings',
@@ -76,9 +77,10 @@ class Product extends Model
     /**
      * Serialize product consistently for storefront & admin JSON APIs.
      *
+     * @param  array<string, mixed>  $slotMeta
      * @return array<string, mixed>
      */
-    public function toApiArray(): array
+    public function toApiArray(?int $remainingSlotOverride = null, array $slotMeta = []): array
     {
         $variants = array_values(array_map(
             static function (array $variant): array {
@@ -105,6 +107,11 @@ class Product extends Model
             $this->toppings ?? []
         ));
 
+        $dailyQuota = max(0, (int) $this->daily_quota);
+        $remainingSlot = $remainingSlotOverride !== null
+            ? max(0, $remainingSlotOverride)
+            : max(0, (int) $this->remaining_slot);
+
         return [
             'id' => $this->id,
             'name' => $this->name,
@@ -112,17 +119,23 @@ class Product extends Model
             'category' => $this->category,
             'description' => $this->description,
             'portion_info' => $this->portion_info ?? '± 10–12 potong',
+            'allergen_info' => $this->allergen_info ?? '',
             'image' => $this->image ?: '/images/fudgy-brownies-sekat.jpg',
             'variants' => $variants,
             'toppings' => $toppings,
             'base_price' => $this->lowestPrice(),
             'original_price' => $this->original_price,
             'min_order' => max(1, (int) $this->min_order),
-            'daily_quota' => max(1, (int) $this->daily_quota),
-            'remaining_slot' => max(0, (int) $this->remaining_slot),
+            'daily_quota' => $dailyQuota,
+            'remaining_slot' => $remainingSlot,
             'is_bundle' => (bool) $this->is_bundle,
             'badge' => $this->badge ?? '',
             'is_active' => (bool) $this->is_active,
+            'full_dates' => $slotMeta['full_dates'] ?? [],
+            'full_dates_label' => $slotMeta['full_dates_label'] ?? '',
+            'full_dates_short_label' => $slotMeta['full_dates_short_label'] ?? '',
+            'next_available_date' => $slotMeta['next_available_date'] ?? null,
+            'next_available_date_label' => $slotMeta['next_available_date_label'] ?? null,
         ];
     }
 }

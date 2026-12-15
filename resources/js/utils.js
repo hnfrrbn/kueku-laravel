@@ -193,9 +193,39 @@ export function buildOrderWhatsAppUrl(order, paymentLabel, storeWhatsapp62, pick
     return `https://wa.me/${waTarget}?text=${encodeURIComponent(lines.join('\n'))}`;
 }
 
-export function buildBuyerStatusWhatsAppUrl(order) {
+export function buildPickupMapsUrl(settings = {}) {
+    const custom = String(settings?.pickup_maps_url || '').trim();
+    if (custom && /^https?:\/\//i.test(custom)) {
+        return custom;
+    }
+    const addr = String(
+        settings?.pickup_address
+        || 'Jl. Kemang Timur No. 48, Kel. Bangka, Kec. Mampang Prapatan, Jakarta Selatan 12730'
+    ).trim();
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`;
+}
+
+export function buildBuyerStatusWhatsAppUrl(order, settings = {}) {
     const buyerWa = formatPhoneTo62(order.customer_phone);
-    const text = `Halo Kak ${order.customer_name}, update pesanan #${order.order_code} di Kueku Dapur Ibu: status saat ini *${order.status_label}* untuk jadwal ${formatIndonesianDate(order.delivery_date)} (${order.delivery_session}).`;
+    const schedule = `${formatIndonesianDate(order.delivery_date)} (${order.delivery_session})`;
+    const resolvedAddress = String(settings?.pickup_address || '').trim()
+        || 'Jl. Kemang Timur No. 48, Kel. Bangka, Kec. Mampang Prapatan, Jakarta Selatan 12730';
+
+    if (order.status === 'siap_kirim') {
+        const mapsUrl = buildPickupMapsUrl(settings);
+        const lines = [
+            `Halo Kak ${order.customer_name}, kabar baik dari Kueku Dapur Ibu!`,
+            `Pesanan *#${order.order_code}* sudah matang dan *Siap Diambil* sesuai jadwal ${schedule}.`,
+            '',
+            `*Lokasi Ambil (Self-Pickup):* ${resolvedAddress}`,
+            `*Google Maps:* ${mapsUrl}`,
+            '',
+            'Silakan diambil atau kabari kami saat menuju lokasi ya Kak. Terima kasih!',
+        ];
+        return `https://wa.me/${buyerWa}?text=${encodeURIComponent(lines.join('\n'))}`;
+    }
+
+    const text = `Halo Kak ${order.customer_name}, update pesanan #${order.order_code} di Kueku Dapur Ibu: status saat ini *${order.status_label}* untuk jadwal ${schedule}.`;
     return `https://wa.me/${buyerWa}?text=${encodeURIComponent(text)}`;
 }
 

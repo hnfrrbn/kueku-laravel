@@ -22,7 +22,11 @@
 
             <div class="absolute bottom-3 left-3 flex flex-wrap items-center gap-2">
                 <span class="rounded-full bg-[#3E2723]/90 px-3 py-1 text-xs font-bold text-[#FDF8F5]" x-text="selectedProduct?.category"></span>
-                <span class="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7]/95 px-3 py-1 text-xs font-bold text-[#B45309]" x-text="`Sisa ${modalRemainingSlot} Slot`"></span>
+                <span
+                    class="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold"
+                    :class="modalUsingFutureDateFallback ? 'bg-rose-100/95 text-rose-900' : 'bg-[#FEF3C7]/95 text-[#B45309]'"
+                    x-text="modalSlotBadgeText"
+                ></span>
             </div>
         </div>
 
@@ -36,6 +40,12 @@
                         <span class="rounded-xl bg-[#FEF3C7] px-3 py-1.5 text-xs font-bold text-[#B45309]" x-text="`Minimal pesan ${modalMinOrder}`"></span>
                     </template>
                 </div>
+                <template x-if="selectedProduct?.allergen_info">
+                    <p class="mt-2.5 rounded-xl border border-[#E5D3C3] bg-white px-3 py-2 text-xs leading-relaxed text-[#5D4037]">
+                        <strong class="text-[#3E2723]">Info Alergen &amp; Komposisi:</strong>
+                        <span x-text="selectedProduct.allergen_info"></span>
+                    </p>
+                </template>
                 <p class="mt-3 rounded-xl border border-[#D97706]/30 bg-[#FEF3C7]/45 px-3 py-2 text-xs leading-relaxed font-medium text-[#5D4037]">
                     <strong class="text-[#3E2723]">Pre-Order (PO H-1):</strong> Kue diproduksi segar dari oven sesuai tanggal &amp; sesi pengambilan yang Anda pilih saat checkout (Ambil di Rumah — Self-Pickup).
                 </p>
@@ -108,7 +118,7 @@
 
         <div class="shrink-0 space-y-2.5 border-t border-[#E5D3C3] bg-[#F7EFE9] px-4 py-3.5 sm:px-6 sm:py-4">
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span class="inline-flex items-center rounded-full bg-[#FEF3C7] px-3 py-1 font-bold text-[#B45309]" x-text="`Min. pesan: ${modalMinOrder} • Maks. tersedia: ${modalRemainingSlot}`"></span>
+                <span class="inline-flex items-center rounded-full bg-[#FEF3C7] px-3 py-1 font-bold text-[#B45309]" x-text="`Min. pesan: ${modalMinOrder} • Maks. tersedia: ${modalEffectiveSlot}`"></span>
                 <template x-if="modalAlreadyInCart > 0">
                     <span class="font-semibold text-[#5D4037]" x-text="`Sudah di keranjang: ${modalAlreadyInCart} (sisa bisa tambah: ${modalMaxAddable})`"></span>
                 </template>
@@ -118,8 +128,14 @@
                 <p class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800" x-text="liveOrderStatus.bannerMessage"></p>
             </template>
 
+            <template x-if="liveOrderStatus.isOpen && modalUsingFutureDateFallback">
+                <p class="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs leading-relaxed font-medium text-amber-950">
+                    Slot PO untuk tanggal <strong class="font-extrabold text-amber-950" x-text="modalFullDatesLabel"></strong> penuh. Item tetap bisa ditambahkan (maks. <span x-text="modalEffectiveSlot"></span>/hari) dan tersedia untuk jadwal ambil mulai <span class="font-bold text-amber-950" x-text="modalNextAvailableDateLabel"></span> saat Checkout.
+                </p>
+            </template>
+
             <template x-if="liveOrderStatus.isOpen && !modalCanAdd">
-                <p class="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800" x-text="`Kuota tersisa untuk menu ini (${modalMaxAddable}) tidak mencukupi minimal pesanan (${modalMinOrder}).`"></p>
+                <p class="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800" x-text="isProductOutOfStock(selectedProduct) ? 'Menu ini sedang tidak aktif atau kuota harian diatur 0.' : `Kuota tersisa untuk menu ini (${modalMaxAddable}) tidak mencukupi minimal pesanan (${modalMinOrder}).`"></p>
             </template>
 
             <div class="flex items-center justify-between gap-3">
@@ -150,7 +166,7 @@
                     :disabled="!modalCanAdd"
                     @click="addSelectedToCart()"
                     class="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full bg-[#D97706] px-5 py-2.5 text-sm font-bold text-white shadow-md transition-all hover:bg-[#B45309] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#E5D3C3] disabled:text-[#8D6E63]"
-                    x-text="!liveOrderStatus.isOpen ? 'Order Tutup' : (modalCanAdd ? `Tambah • ${formatRupiah(modalLineTotal)}` : (modalRemainingSlot === 0 || !selectedProduct?.is_active ? 'Habis' : 'Kuota Tidak Mencukupi'))"
+                    x-text="!liveOrderStatus.isOpen ? 'Order Tutup' : (modalCanAdd ? `Tambah • ${formatRupiah(modalLineTotal)}` : (isProductOutOfStock(selectedProduct) ? 'Habis' : 'Kuota Tidak Mencukupi'))"
                 ></button>
             </div>
         </div>

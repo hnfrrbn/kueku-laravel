@@ -32,6 +32,11 @@
                             <strong>Sistem Pre-Order (PO H-1):</strong> Kue dibuat segar sesuai pesanan (bukan ready stock) mengikuti tanggal &amp; sesi ambil pilihan Anda. Pesan sebelum pukul <strong x-text="`${liveCutoff.cutoffDisplay} WIB`"></strong> untuk pengambilan paling cepat besok (<strong x-text="formatDate(liveCutoff.minDeliveryDate)"></strong>).
                         </p>
                     </template>
+                    <template x-if="upcomingClosedDates.length > 0">
+                        <p class="mt-1 font-semibold text-rose-800">
+                            Info Libur Dapur Ibu: tidak melayani pengambilan pada <strong x-text="upcomingClosedDatesLabel"></strong>.
+                        </p>
+                    </template>
                 </div>
             </div>
             <div class="flex shrink-0 flex-wrap items-center gap-1.5 self-start sm:self-auto">
@@ -78,9 +83,9 @@
 
                             <span
                                 class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-extrabold shadow-xs backdrop-blur-xs"
-                                :class="(!product.is_active || product.remaining_slot < product.min_order) ? 'bg-[#3E2723]/90 text-white' : (product.remaining_slot <= 3 ? 'bg-amber-100/95 text-amber-900' : 'bg-[#FDF8F5]/95 text-emerald-800')"
+                                :class="catalogBadgeClasses(product)"
                             >
-                                <span x-text="(!product.is_active || product.remaining_slot < product.min_order) ? 'Habis' : `Sisa ${product.remaining_slot} Slot`"></span>
+                                <span x-text="catalogBadgeLabel(product)"></span>
                             </span>
                         </div>
                     </div>
@@ -106,11 +111,11 @@
 
                             <button
                                 type="button"
-                                :disabled="!liveOrderStatus.isOpen || !product.is_active || product.remaining_slot < product.min_order"
+                                :disabled="!liveOrderStatus.isOpen || isProductOutOfStock(product)"
                                 @click="openProductModal(product)"
                                 class="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-full px-4 py-2 text-xs font-bold transition-all"
-                                :class="(!liveOrderStatus.isOpen || !product.is_active || product.remaining_slot < product.min_order) ? 'cursor-not-allowed bg-[#E5D3C3] text-[#8D6E63]' : 'bg-[#3E2723] text-white hover:bg-[#D97706] active:scale-95'"
-                                x-text="!liveOrderStatus.isOpen ? 'Order Tutup' : ((!product.is_active || product.remaining_slot < product.min_order) ? 'Habis' : 'Pilih Varian')"
+                                :class="(!liveOrderStatus.isOpen || isProductOutOfStock(product)) ? 'cursor-not-allowed bg-[#E5D3C3] text-[#8D6E63]' : 'bg-[#3E2723] text-white hover:bg-[#D97706] active:scale-95'"
+                                x-text="!liveOrderStatus.isOpen ? 'Order Tutup' : (isProductOutOfStock(product) ? 'Habis' : 'Pilih Varian')"
                             ></button>
                         </div>
                     </div>

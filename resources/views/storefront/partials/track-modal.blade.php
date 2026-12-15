@@ -35,6 +35,29 @@
                 ></button>
             </form>
 
+            <template x-if="recentOrders.length > 0">
+                <div class="rounded-2xl border border-[#E5D3C3] bg-white px-3.5 py-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-bold tracking-wide text-[#8D6E63] uppercase">Pesanan Terakhir Anda</span>
+                        <button type="button" @click="clearRecentOrders()" class="text-[11px] font-semibold text-[#B45309] hover:underline">Hapus riwayat</button>
+                    </div>
+                    <div class="mt-2 flex flex-wrap gap-1.5">
+                        <template x-for="recent in recentOrders" :key="recent.order_code">
+                            <button
+                                type="button"
+                                @click="selectRecentOrder(recent.order_code)"
+                                class="inline-flex items-center gap-1.5 rounded-full border border-[#E5D3C3] bg-[#FDF8F5] px-3 py-1 text-xs font-bold text-[#3E2723] transition-colors hover:border-[#D97706] hover:bg-[#FEF3C7]"
+                            >
+                                <span class="font-mono text-[#D97706]" x-text="`#${recent.order_code}`"></span>
+                                <template x-if="recent.delivery_date">
+                                    <span class="text-[10px] font-medium text-[#8D6E63]" x-text="`• ${formatDate(recent.delivery_date)}`"></span>
+                                </template>
+                            </button>
+                        </template>
+                    </div>
+                </div>
+            </template>
+
             <template x-if="trackError">
                 <div class="rounded-2xl border border-red-200 bg-red-50 p-4 text-xs font-semibold text-red-800" x-text="trackError"></div>
             </template>
@@ -72,9 +95,12 @@
 
                         <!-- Progress Timeline -->
                         <template x-if="trackedOrder.status !== 'dibatalkan'">
-                            <div class="mt-4 grid grid-cols-2 gap-2 text-center text-[11px] font-bold sm:grid-cols-4">
-                                <template x-for="(step, idx) in ['Menunggu Bayar', 'Diproses', 'Siap Diambil', 'Selesai']" :key="step">
-                                    <div class="rounded-xl border px-2 py-2" :class="trackStepIndex(trackedOrder.status) >= idx ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-[#E5D3C3] bg-[#FDF8F5] text-[#8D6E63]'">
+                            <div class="mt-4 grid grid-cols-2 gap-2 text-center text-[11px] font-bold sm:grid-cols-5">
+                                <template x-for="(step, idx) in ['Menunggu Bayar', 'Lunas', 'Diproses', 'Siap Diambil', 'Selesai']" :key="step">
+                                    <div
+                                        class="rounded-xl border px-2 py-2"
+                                        :class="[trackStepIndex(trackedOrder.status) >= idx ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-[#E5D3C3] bg-[#FDF8F5] text-[#8D6E63]', idx === 4 ? 'col-span-2 sm:col-span-1' : '']"
+                                    >
                                         <span x-text="step"></span>
                                     </div>
                                 </template>
@@ -107,13 +133,26 @@
                         </div>
                     </div>
 
-                    <template x-if="trackedOrder.status === 'menunggu_bayar'">
+                    <div class="flex flex-col gap-2 sm:flex-row">
+                        <template x-if="trackedOrder.status === 'menunggu_bayar'">
+                            <button
+                                type="button"
+                                @click="openPaymentFromTrack()"
+                                class="flex-1 rounded-full bg-[#1E7A44] px-4 py-3 text-sm font-bold text-white hover:bg-[#166035]"
+                            >Buka Instruksi Pembayaran &amp; Konfirmasi WA</button>
+                        </template>
+
                         <button
                             type="button"
-                            @click="openPaymentFromTrack()"
-                            class="w-full rounded-full bg-[#1E7A44] py-3 text-sm font-bold text-white hover:bg-[#166035]"
-                        >Buka Instruksi Pembayaran &amp; Konfirmasi WA</button>
-                    </template>
+                            @click="printBuyerReceipt(trackedOrder)"
+                            class="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-[#3E2723]/30 bg-white px-4 py-2.5 text-xs font-bold text-[#3E2723] transition-colors hover:border-[#D97706] hover:bg-[#FEF3C7] sm:text-sm"
+                        >
+                            <svg class="h-4 w-4 shrink-0 text-[#D97706]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6" /><rect x="6" y="14" width="12" height="8" rx="1" />
+                            </svg>
+                            <span>Cetak / Simpan Nota (PDF)</span>
+                        </button>
+                    </div>
                 </div>
             </template>
         </div>

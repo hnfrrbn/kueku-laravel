@@ -5,6 +5,7 @@ namespace App\Enums;
 enum OrderStatus: string
 {
     case MenungguBayar = 'menunggu_bayar';
+    case Lunas = 'lunas';
     case Diproses = 'diproses';
     case SiapKirim = 'siap_kirim';
     case Selesai = 'selesai';
@@ -17,6 +18,7 @@ enum OrderStatus: string
     {
         return match ($this) {
             self::MenungguBayar => 'Menunggu Bayar',
+            self::Lunas => 'Lunas',
             self::Diproses => 'Diproses / Dipanggang',
             self::SiapKirim => 'Siap Diambil',
             self::Selesai => 'Selesai',
@@ -31,10 +33,11 @@ enum OrderStatus: string
     {
         return match ($this) {
             self::MenungguBayar => 'bg-amber-100 text-amber-900 border-amber-300',
+            self::Lunas => 'bg-red-100 text-red-800 border-red-300',
             self::Diproses => 'bg-sky-100 text-sky-900 border-sky-300',
             self::SiapKirim => 'bg-indigo-100 text-indigo-900 border-indigo-300',
             self::Selesai => 'bg-emerald-100 text-emerald-900 border-emerald-300',
-            self::Dibatalkan => 'bg-red-100 text-red-900 border-red-300',
+            self::Dibatalkan => 'bg-stone-100 text-stone-700 border-stone-300',
         };
     }
 
@@ -45,8 +48,8 @@ enum OrderStatus: string
     {
         return match ($this) {
             self::MenungguBayar => 'orange',
+            self::Lunas, self::SiapKirim, self::Selesai => 'red',
             self::Diproses => 'blue',
-            self::SiapKirim, self::Selesai => 'red',
             self::Dibatalkan => 'green',
         };
     }
@@ -57,7 +60,7 @@ enum OrderStatus: string
     public function isRevenueConfirmed(): bool
     {
         return match ($this) {
-            self::Diproses, self::SiapKirim, self::Selesai => true,
+            self::Lunas, self::Diproses, self::SiapKirim, self::Selesai => true,
             self::MenungguBayar, self::Dibatalkan => false,
         };
     }

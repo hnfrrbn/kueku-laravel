@@ -257,6 +257,9 @@ class KuekuFlowTest extends TestCase
         $dashboard->assertSee('Daftar Pesanan &amp; Jadwal Pengambilan', false);
         $dashboard->assertSee('Tanggal &amp; Sesi Ambil', false);
         $dashboard->assertSee('Siap Diambil');
+        $dashboard->assertSee("changeOrderStatus(order, 'lunas')", false);
+        $dashboard->assertSee('Proses / Panggang');
+        $dashboard->assertSee('Sudah Lunas (Masuk Antrean)');
         $dashboard->assertSee('Export Excel (.xlsx)');
         $dashboard->assertSee('Export PDF');
         $dashboard->assertSee('Cetak Rekap (Print/PDF)');
@@ -302,13 +305,17 @@ class KuekuFlowTest extends TestCase
 
         /** @var Product $product */
         $product = Product::query()->where('slug', 'bolu-kukus-pandan-ketan-hitam')->firstOrFail();
-        $beforeSlot = (int) $product->remaining_slot;
+        $todayIso = CarbonImmutable::now('Asia/Jakarta')->format('Y-m-d');
+        $tomorrowIso = CarbonImmutable::now('Asia/Jakarta')->addDay()->format('Y-m-d');
+        $slotService = app(OrderSlotService::class);
+        $beforeTodaySlot = $slotService->remainingSlotForProductOnDate($product, $todayIso);
+        $beforeTomorrowSlot = $slotService->remainingSlotForProductOnDate($product, $tomorrowIso);
 
         $manual = $this->postJson('/admin/api/orders', [
             'customer_name' => 'pelanggan wa baru',
             'customer_phone' => '081999888777',
             'delivery_method' => 'Ambil di Rumah',
-            'delivery_date' => CarbonImmutable::now('Asia/Jakarta')->format('Y-m-d'),
+            'delivery_date' => $todayIso,
             'delivery_session' => 'Pagi 08.00-11.00',
             'address' => 'Ambil langsung di Dapur Ibu Kueku',
             'payment_method' => 'SeaBank',
@@ -325,8 +332,17 @@ class KuekuFlowTest extends TestCase
         $manual->assertCreated();
         $this->assertSame('Pelanggan Wa Baru', $manual->json('order.customer_name'));
 
-        $product->refresh();
-        $this->assertSame($beforeSlot - 2, (int) $product->remaining_slot);
+        // Manual order for TODAY deducts TODAY's slot dynamically without reducing TOMORROW's quota
+        $this->assertSame($beforeTodaySlot - 2, $slotService->remainingSlotForProductOnDate($product, $todayIso));
+        $this->assertSame($beforeTomorrowSlot, $slotService->remainingSlotForProductOnDate($product, $tomorrowIso));
+
+        $todayGridRes = $this->getJson("/admin/api/dashboard?slot_date={$todayIso}")->assertOk();
+        $todaySlotRow = collect($todayGridRes->json('slots'))->firstWhere('product_id', $product->id);
+        $this->assertSame($beforeTodaySlot - 2, $todaySlotRow['remaining_slot']);
+
+        $tomorrowGridRes = $this->getJson("/admin/api/dashboard?slot_date={$tomorrowIso}")->assertOk();
+        $tomorrowSlotRow = collect($tomorrowGridRes->json('slots'))->firstWhere('product_id', $product->id);
+        $this->assertSame($beforeTomorrowSlot, $tomorrowSlotRow['remaining_slot']);
 
         $productCreate = $this->postJson('/admin/api/products', [
             'name' => 'Bolu Marmer Jadul',
@@ -879,5 +895,734 @@ class KuekuFlowTest extends TestCase
         // At 12:00 WIB, custom open_hour 09:00-17:00 accepts storefront order
         $this->travelTo(CarbonImmutable::create(2026, 12, 11, 12, 0, 0, 'Asia/Jakarta'));
         $this->postJson('/api/orders', $buildOrderPayload())->assertCreated();
+    }
+
+    public function test_dynamic_per_date_slots_auto_reset_across_dates_and_allow_future_booking_when_tomorrow_is_full(): void
+    {
+        /** @var Product $fudgy */
+        $fudgy = Product::query()->where('slug', 'fudgy-brownies-shiny-crust-sekat')->firstOrFail();
+        $dailyQuota = (int) $fudgy->daily_quota;
+
+        $dayH1 = '2026-12-12';
+        $dayH2 = '2026-12-13';
+        $dayH3 = '2026-12-14';
+
+        // Seeded KUE-2026-003 already uses 5 slots on H+1 (2026-12-12), while H+2 and H+3 have 0 used
+        $h1Products = $this->getJson("/api/products?date={$dayH1}")->assertOk();
+        $fudgyH1 = collect($h1Products->json('products'))->firstWhere('id', $fudgy->id);
+        $this->assertSame($dailyQuota - 5, $fudgyH1['remaining_slot']);
+        $this->assertSame($dailyQuota - 5, $h1Products->json("selected_date_slots.{$fudgy->id}"));
+
+        // H+2 returns full daily_quota for checkout without changing catalog H+1 remaining_slot
+        $h2Products = $this->getJson("/api/products?date={$dayH2}")->assertOk();
+        $fudgyH2Catalog = collect($h2Products->json('products'))->firstWhere('id', $fudgy->id);
+        $this->assertSame($dailyQuota - 5, $fudgyH2Catalog['remaining_slot']);
+        $this->assertSame($dailyQuota, $h2Products->json("selected_date_slots.{$fudgy->id}"));
+
+        // Book all remaining slots on H+1 -> H+1 drops to 0 ("Slot Besok Penuh")
+        $remainingH1 = $dailyQuota - 5;
+        $this->postJson('/api/orders', [
+            'customer_name' => 'Borong Besok',
+            'customer_phone' => '081277700011',
+            'delivery_date' => $dayH1,
+            'delivery_session' => 'Pagi 08.00-11.00',
+            'payment_method' => 'QRIS',
+            'items' => [
+                [
+                    'product_id' => $fudgy->id,
+                    'variant_id' => 'reguler-10',
+                    'topping_name' => 'Original',
+                    'quantity' => $remainingH1,
+                ],
+            ],
+        ])->assertCreated();
+
+        // Storefront HTML preserves active "Pilih Varian" behavior when daily_quota > 0 and H+1 = 0
+        $afterH1Full = $this->getJson('/api/products')->assertOk();
+        $fudgyAfterH1 = collect($afterH1Full->json('products'))->firstWhere('id', $fudgy->id);
+        $this->assertSame('12 Des 2026', $fudgyAfterH1['full_dates_label']);
+        $this->assertSame('12 Des', $fudgyAfterH1['full_dates_short_label']);
+        $this->assertSame($dayH2, $fudgyAfterH1['next_available_date']);
+        $this->assertSame('13 Des 2026', $fudgyAfterH1['next_available_date_label']);
+
+        $storefrontHtml = $this->get('/')->assertOk();
+        $storefrontHtml->assertSee('catalogBadgeLabel(product)', false);
+        $storefrontHtml->assertSee('isProductOutOfStock(product)', false);
+        $storefrontHtml->assertSee('modalFullDatesLabel', false);
+        $storefrontHtml->assertSee('modalNextAvailableDateLabel', false);
+        $storefrontHtml->assertDontSee('(H+2/H+3)', false);
+
+        // Any further order on full H+1 is rejected with clear date message
+        $fullH1Attempt = $this->postJson('/api/orders', [
+            'customer_name' => 'Telat H1',
+            'customer_phone' => '081277700022',
+            'delivery_date' => $dayH1,
+            'delivery_session' => 'Sore 14.00-17.00',
+            'payment_method' => 'QRIS',
+            'items' => [
+                [
+                    'product_id' => $fudgy->id,
+                    'variant_id' => 'reguler-10',
+                    'topping_name' => 'Original',
+                    'quantity' => 1,
+                ],
+            ],
+        ]);
+        $fullH1Attempt->assertStatus(422);
+        $this->assertStringContainsString('penuh', strtolower((string) $fullH1Attempt->json('error')));
+
+        // Meanwhile booking 4 boxes on H+2 (2026-12-13) succeeds because H+2 has full daily_quota!
+        $h2Order = $this->postJson('/api/orders', [
+            'customer_name' => 'Pesan Lusa',
+            'customer_phone' => '081277700033',
+            'delivery_date' => $dayH2,
+            'delivery_session' => 'Pagi 08.00-11.00',
+            'payment_method' => 'SeaBank',
+            'items' => [
+                [
+                    'product_id' => $fudgy->id,
+                    'variant_id' => 'reguler-10',
+                    'topping_name' => 'Original',
+                    'quantity' => 4,
+                ],
+            ],
+        ]);
+        $h2Order->assertCreated();
+        $h2OrderCode = (string) $h2Order->json('order.order_code');
+        $this->assertSame($dailyQuota - 4, $h2Order->json("selected_date_slots.{$fudgy->id}"));
+        $this->assertSame(0, collect($h2Order->json('products'))->firstWhere('id', $fudgy->id)['remaining_slot']);
+
+        // Buyer confirms payment so the H+2 order remains valid across calendar day rollovers
+        $this->postJson("/api/orders/{$h2OrderCode}/confirm-wa", ['payment_method' => 'SeaBank'])->assertOk();
+
+        // Verify H+3 still untouched (full daily_quota)
+        $this->getJson("/api/products?date={$dayH3}")
+            ->assertOk()
+            ->assertJsonPath("selected_date_slots.{$fudgy->id}", $dailyQuota);
+
+        // Simulate calendar rollover to next day (2026-12-12 10:00 WIB) with ZERO cron job:
+        // Earliest active PO date automatically shifts to 2026-12-13 (where 4 are used -> dailyQuota - 4 available)
+        $this->travelTo(CarbonImmutable::create(2026, 12, 12, 10, 0, 0, 'Asia/Jakarta'));
+        $nextDayProducts = $this->getJson('/api/products')->assertOk();
+        $this->assertSame('2026-12-13', $nextDayProducts->json('po_cutoff.min_delivery_date'));
+        $this->assertSame(
+            $dailyQuota - 4,
+            collect($nextDayProducts->json('products'))->firstWhere('id', $fudgy->id)['remaining_slot']
+        );
+
+        // Simulate calendar rollover to 2026-12-13 10:00 WIB -> earliest PO date 2026-12-14 automatically has FULL dailyQuota!
+        $this->travelTo(CarbonImmutable::create(2026, 12, 13, 10, 0, 0, 'Asia/Jakarta'));
+        $autoResetProducts = $this->getJson('/api/products')->assertOk();
+        $this->assertSame('2026-12-14', $autoResetProducts->json('po_cutoff.min_delivery_date'));
+        $this->assertSame(
+            $dailyQuota,
+            collect($autoResetProducts->json('products'))->firstWhere('id', $fudgy->id)['remaining_slot']
+        );
+
+        // Admin setting daily_quota = 0 locks the product even while is_active = true
+        /** @var User $admin */
+        $admin = User::query()->where('email', 'admin@kueku.id')->firstOrFail();
+        $this->actingAs($admin)->putJson("/admin/api/products/{$fudgy->id}", [
+            'name' => $fudgy->name,
+            'category' => $fudgy->category,
+            'description' => $fudgy->description,
+            'min_order' => $fudgy->min_order,
+            'daily_quota' => 0,
+            'is_active' => true,
+            'variants' => $fudgy->variants,
+            'toppings' => $fudgy->toppings,
+        ])->assertOk()
+            ->assertJsonPath('product.daily_quota', 0)
+            ->assertJsonPath('product.remaining_slot', 0);
+
+        $this->postJson('/api/orders', [
+            'customer_name' => 'Kuota Nol',
+            'customer_phone' => '081277700044',
+            'delivery_date' => '2026-12-14',
+            'delivery_session' => 'Pagi 08.00-11.00',
+            'payment_method' => 'QRIS',
+            'items' => [
+                [
+                    'product_id' => $fudgy->id,
+                    'variant_id' => 'reguler-10',
+                    'topping_name' => 'Original',
+                    'quantity' => 1,
+                ],
+            ],
+        ])->assertStatus(422);
+    }
+
+    public function test_consecutive_full_dates_range_format_and_earliest_available_date_labels(): void
+    {
+        $this->travelTo(CarbonImmutable::create(2026, 12, 15, 10, 0, 0, 'Asia/Jakarta'));
+        Cache::flush();
+
+        /** @var Product $product */
+        $product = Product::query()->where('slug', 'fudgy-brownies-shiny-crust-sekat')->firstOrFail();
+        $dailyQuota = (int) $product->daily_quota;
+
+        // 1. Fill 16 Des 2026 completely (single date full -> "16 Des 2026" / "16 Des", next available "17 Des 2026")
+        $order16 = $this->postJson('/api/orders', [
+            'customer_name' => 'Pemesan Enam Belas',
+            'customer_phone' => '081200110016',
+            'delivery_date' => '2026-12-16',
+            'delivery_session' => 'Pagi 08.00-11.00',
+            'payment_method' => 'QRIS',
+            'items' => [
+                [
+                    'product_id' => $product->id,
+                    'variant_id' => 'reguler-10',
+                    'topping_name' => 'Original',
+                    'quantity' => $dailyQuota,
+                ],
+            ],
+        ]);
+        $order16->assertCreated();
+
+        $singleRes = $this->getJson('/api/products')->assertOk();
+        $singleItem = collect($singleRes->json('products'))->firstWhere('id', $product->id);
+        $this->assertSame(0, $singleItem['remaining_slot']);
+        $this->assertSame(['2026-12-16'], $singleItem['full_dates']);
+        $this->assertSame('16 Des 2026', $singleItem['full_dates_label']);
+        $this->assertSame('16 Des', $singleItem['full_dates_short_label']);
+        $this->assertSame('2026-12-17', $singleItem['next_available_date']);
+        $this->assertSame('17 Des 2026', $singleItem['next_available_date_label']);
+
+        // 2. Fill 17 Des 2026 completely as well -> consecutive range "16–17 Des 2026" / "16–17 Des", next available "18 Des 2026"
+        $order17 = $this->postJson('/api/orders', [
+            'customer_name' => 'Pemesan Tujuh Belas',
+            'customer_phone' => '081200110017',
+            'delivery_date' => '2026-12-17',
+            'delivery_session' => 'Sore 14.00-17.00',
+            'payment_method' => 'SeaBank',
+            'items' => [
+                [
+                    'product_id' => $product->id,
+                    'variant_id' => 'reguler-10',
+                    'topping_name' => 'Original',
+                    'quantity' => $dailyQuota,
+                ],
+            ],
+        ]);
+        $order17->assertCreated();
+
+        $rangeRes = $this->getJson('/api/products')->assertOk();
+        $rangeItem = collect($rangeRes->json('products'))->firstWhere('id', $product->id);
+        $this->assertSame(0, $rangeItem['remaining_slot']);
+        $this->assertSame(['2026-12-16', '2026-12-17'], $rangeItem['full_dates']);
+        $this->assertSame('16–17 Des 2026', $rangeItem['full_dates_label']);
+        $this->assertSame('16–17 Des', $rangeItem['full_dates_short_label']);
+        $this->assertSame('2026-12-18', $rangeItem['next_available_date']);
+        $this->assertSame('18 Des 2026', $rangeItem['next_available_date_label']);
+
+        // 3. Also fill non-consecutive 20 Des 2026 -> "16–17 Des 2026, 20 Des 2026", while earliest next available stays "18 Des 2026"
+        $order20 = $this->postJson('/api/orders', [
+            'customer_name' => 'Pemesan Dua Puluh',
+            'customer_phone' => '081200110020',
+            'delivery_date' => '2026-12-20',
+            'delivery_session' => 'Pagi 08.00-11.00',
+            'payment_method' => 'QRIS',
+            'items' => [
+                [
+                    'product_id' => $product->id,
+                    'variant_id' => 'reguler-10',
+                    'topping_name' => 'Original',
+                    'quantity' => $dailyQuota,
+                ],
+            ],
+        ]);
+        $order20->assertCreated();
+
+        $gapRes = $this->getJson('/api/products')->assertOk();
+        $gapItem = collect($gapRes->json('products'))->firstWhere('id', $product->id);
+        $this->assertSame(['2026-12-16', '2026-12-17', '2026-12-20'], $gapItem['full_dates']);
+        $this->assertSame('16–17 Des 2026, 20 Des 2026', $gapItem['full_dates_label']);
+        $this->assertSame('16–17 Des, 20 Des', $gapItem['full_dates_short_label']);
+        $this->assertSame('2026-12-18', $gapItem['next_available_date']);
+        $this->assertSame('18 Des 2026', $gapItem['next_available_date_label']);
+
+        // Verify variant modal warning template HTML structure with bold full dates tag
+        $page = $this->get('/')->assertOk();
+        $page->assertSee('Slot PO untuk tanggal <strong class="font-extrabold text-amber-950" x-text="modalFullDatesLabel"></strong> penuh.', false);
+        $page->assertSee('saat Checkout.');
+    }
+
+    public function test_admin_can_configure_closed_holiday_dates_manage_testimonials_and_ui_hooks_render(): void
+    {
+        $this->travelTo(CarbonImmutable::create(2026, 12, 15, 10, 0, 0, 'Asia/Jakarta'));
+        Cache::flush();
+
+        // Guest cannot access testimonial admin API
+        $this->postJson('/admin/api/testimonials', ['customer_name' => 'Anon'])->assertStatus(401);
+
+        /** @var User $admin */
+        $admin = User::query()->where('email', 'admin@kueku.id')->firstOrFail();
+
+        // 1. Validate & save closed_dates (holidays: 16 Des & 18 Des 2026)
+        $this->actingAs($admin)->putJson('/admin/api/settings', [
+            'whatsapp_number' => '081384665386',
+            'bank_name' => 'SeaBank',
+            'bank_account' => '901448990161',
+            'bank_holder' => 'Hanif R (Dapur Kueku)',
+            'po_cutoff_hour' => '20:00',
+            'is_store_open' => true,
+            'open_hour' => '07:00',
+            'close_hour' => '20:00',
+            'closed_dates' => ['bukan-tanggal'],
+            'free_shipping_min' => 250000,
+            'courier_fee' => 15000,
+        ])->assertStatus(422);
+
+        $this->actingAs($admin)->putJson('/admin/api/settings', [
+            'whatsapp_number' => '081384665386',
+            'bank_name' => 'SeaBank',
+            'bank_account' => '901448990161',
+            'bank_holder' => 'Hanif R (Dapur Kueku)',
+            'po_cutoff_hour' => '20:00',
+            'is_store_open' => true,
+            'open_hour' => '07:00',
+            'close_hour' => '20:00',
+            'closed_dates' => ['2026-12-18', '2026-12-16', '2026-12-16'],
+            'pickup_address' => 'Jl. Kemang Timur No. 48, Jakarta Selatan',
+            'free_shipping_min' => 250000,
+            'courier_fee' => 15000,
+        ])->assertOk()
+            ->assertJsonPath('settings.closed_dates', ['2026-12-16', '2026-12-18']);
+
+        // Earliest active PO date automatically skips holiday 16 Des to 17 Des 2026
+        $apiProducts = $this->getJson('/api/products')->assertOk();
+        $this->assertSame('2026-12-17', $apiProducts->json('po_cutoff.min_delivery_date'));
+        $this->assertSame(['2026-12-16', '2026-12-18'], $apiProducts->json('settings.closed_dates'));
+
+        /** @var Product $fudgy */
+        $fudgy = Product::query()->where('slug', 'fudgy-brownies-shiny-crust-sekat')->firstOrFail();
+
+        // Storefront order on a closed holiday date (18 Des) is rejected
+        $holidayOrder = $this->postJson('/api/orders', [
+            'customer_name' => 'Pembeli Libur',
+            'customer_phone' => '081200009999',
+            'delivery_date' => '2026-12-18',
+            'delivery_session' => 'Pagi 08.00-11.00',
+            'payment_method' => 'QRIS',
+            'items' => [
+                [
+                    'product_id' => $fudgy->id,
+                    'variant_id' => 'reguler-10',
+                    'topping_name' => 'Original',
+                    'quantity' => 1,
+                ],
+            ],
+        ]);
+        $holidayOrder->assertStatus(422);
+        $this->assertStringContainsString('libur', strtolower((string) $holidayOrder->json('error')));
+
+        // When 17 Des fills up and 18 Des is a holiday, next_available_date skips 18 Des and jumps to 19 Des 2026!
+        $this->postJson('/api/orders', [
+            'customer_name' => 'Borong Tujuh Belas',
+            'customer_phone' => '081200008888',
+            'delivery_date' => '2026-12-17',
+            'delivery_session' => 'Pagi 08.00-11.00',
+            'payment_method' => 'QRIS',
+            'items' => [
+                [
+                    'product_id' => $fudgy->id,
+                    'variant_id' => 'reguler-10',
+                    'topping_name' => 'Original',
+                    'quantity' => (int) $fudgy->daily_quota,
+                ],
+            ],
+        ])->assertCreated();
+
+        $skippedHolidayRes = $this->getJson('/api/products')->assertOk();
+        $fudgySkipped = collect($skippedHolidayRes->json('products'))->firstWhere('id', $fudgy->id);
+        $this->assertSame(['2026-12-17'], $fudgySkipped['full_dates']);
+        $this->assertSame('17 Des 2026', $fudgySkipped['full_dates_label']);
+        $this->assertSame('2026-12-19', $fudgySkipped['next_available_date']);
+        $this->assertSame('19 Des 2026', $fudgySkipped['next_available_date_label']);
+
+        // 2. Testimonial CRUD from Admin Dashboard syncs directly to public Storefront
+        $createdTesti = $this->actingAs($admin)->postJson('/admin/api/testimonials', [
+            'customer_name' => 'Tante Maya',
+            'city' => 'Pondok Indah, Jakarta Selatan',
+            'ordered_item' => 'Fudgy Brownies Shiny Crust Sekat',
+            'rating' => 5,
+            'quote' => 'Rasanya otentik rumahan, shiny crust-nya pecah sempurna di mulut!',
+        ]);
+        $createdTesti->assertCreated()
+            ->assertJsonPath('testimonial.customer_name', 'Tante Maya');
+        $testiId = (int) $createdTesti->json('testimonial.id');
+
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('Tante Maya')
+            ->assertSee('Pesanan Terakhir Anda')
+            ->assertSee('upcomingClosedDates');
+
+        $this->actingAs($admin)->putJson("/admin/api/testimonials/{$testiId}", [
+            'customer_name' => 'Tante Maya Wijaya',
+            'city' => 'Kemang, Jakarta Selatan',
+            'ordered_item' => 'Bolu Pisang Panggang Karamel Kenari',
+            'rating' => 5,
+            'quote' => 'Anak dan suami suka banget bolu pisangnya, lembut dan harum!',
+        ])->assertOk()
+            ->assertJsonPath('testimonial.customer_name', 'Tante Maya Wijaya');
+
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('Tante Maya Wijaya')
+            ->assertDontSee('shiny crust-nya pecah sempurna');
+
+        $adminDashHtml = $this->actingAs($admin)->get('/admin')->assertOk();
+        $adminDashHtml->assertSee('Kelola Testimoni');
+        $adminDashHtml->assertSee('Tanggal Libur / Tutup Khusus');
+        $adminDashHtml->assertSee('newOrderAlertBanner', false);
+        $adminDashHtml->assertSee('soundAlertEnabled', false);
+
+        $this->actingAs($admin)->deleteJson("/admin/api/testimonials/{$testiId}")
+            ->assertOk()
+            ->assertJsonPath('deleted', true);
+
+        $this->get('/')->assertOk()->assertDontSee('Tante Maya Wijaya');
+    }
+
+    public function test_allergen_info_buyer_receipt_and_ready_pickup_whatsapp_helpers(): void
+    {
+        $this->travelTo(CarbonImmutable::create(2026, 12, 15, 10, 0, 0, 'Asia/Jakarta'));
+
+        /** @var Product $fudgy */
+        $fudgy = Product::query()->where('slug', 'fudgy-brownies-shiny-crust-sekat')->firstOrFail();
+        $this->assertNotEmpty($fudgy->allergen_info);
+
+        $apiRes = $this->getJson('/api/products')->assertOk();
+        $apiProduct = collect($apiRes->json('products'))->firstWhere('id', $fudgy->id);
+        $this->assertStringContainsString('telur', strtolower((string) $apiProduct['allergen_info']));
+
+        // Admin can update and create products with allergen_info
+        /** @var User $admin */
+        $admin = User::query()->where('email', 'admin@kueku.id')->firstOrFail();
+
+        $this->actingAs($admin)->putJson("/admin/api/products/{$fudgy->id}", [
+            'name' => $fudgy->name,
+            'category' => $fudgy->category,
+            'description' => $fudgy->description,
+            'portion_info' => $fudgy->portion_info,
+            'allergen_info' => 'Mengandung telur, susu/mentega Wijsman, gluten terigu, dan dark couverture.',
+            'min_order' => $fudgy->min_order,
+            'daily_quota' => $fudgy->daily_quota,
+            'is_active' => true,
+            'variants' => $fudgy->variants,
+            'toppings' => $fudgy->toppings,
+        ])->assertOk()
+            ->assertJsonPath('product.allergen_info', 'Mengandung telur, susu/mentega Wijsman, gluten terigu, dan dark couverture.');
+
+        // Storefront HTML exposes allergen info panel, printable buyer receipt section & Print PDF button
+        $storefront = $this->get('/')->assertOk();
+        $storefront->assertSee('Info Alergen &amp; Komposisi:', false);
+        $storefront->assertSee('printable-buyer-receipt', false);
+        $storefront->assertSee('Cetak / Simpan Nota (PDF)');
+        $storefront->assertSee('printBuyerReceipt', false);
+
+        // Verify Admin dashboard passes settings into buyerWaUrl (checked in JS utils & admin.js source)
+        $utilsJs = file_get_contents(resource_path('js/utils.js'));
+        $adminJs = file_get_contents(resource_path('js/admin.js'));
+        $this->assertNotFalse($utilsJs);
+        $this->assertNotFalse($adminJs);
+        $this->assertStringContainsString("order.status === 'siap_kirim'", $utilsJs);
+        $this->assertStringContainsString('Lokasi Ambil (Self-Pickup):', $utilsJs);
+        $this->assertStringContainsString('Google Maps:', $utilsJs);
+        $this->assertStringContainsString('buildBuyerStatusWhatsAppUrl(order, this.settings)', $adminJs);
+    }
+
+    public function test_go_live_checklist_dynamic_footer_contacts_sample_cleanup_and_prod_env_template(): void
+    {
+        $this->travelTo(CarbonImmutable::create(2026, 12, 11, 10, 0, 0, 'Asia/Jakarta'));
+
+        // 1. Storefront footer displays seeded defaults initially
+        $initialHome = $this->get('/');
+        $initialHome->assertOk()
+            ->assertSee('@kueku.dapuribu')
+            ->assertSee('halo@kueku.id')
+            ->assertSee('08.00 – 17.30 WIB')
+            ->assertSee('08.00 – 17.00 WIB')
+            ->assertSee('08.00 – 14.00 WIB (Pickup & PO)');
+
+        /** @var User $admin */
+        $admin = User::query()->where('email', 'admin@kueku.id')->firstOrFail();
+
+        // 2. Admin dashboard & release_checklist expose initial Go-Live status
+        $this->actingAs($admin)
+            ->get('/admin')
+            ->assertOk()
+            ->assertSee('Checklist Siap Rilis (Go-Live)')
+            ->assertSee('Kontak Sosmed & Jam Buka Dapur Fisik');
+
+        $this->actingAs($admin)
+            ->getJson('/admin/api/dashboard')
+            ->assertOk()
+            ->assertJsonPath('release_checklist.has_default_password', true)
+            ->assertJsonPath('release_checklist.sample_orders_count', 3)
+            ->assertJsonPath('release_checklist.is_production_ready', false);
+
+        // 3. Updating store settings validates contact_email and dynamically updates footer
+        $baseSettingsPayload = [
+            'whatsapp_number' => '081384665386',
+            'bank_name' => 'SeaBank',
+            'bank_account' => '901448990161',
+            'bank_holder' => 'Hanif R (Dapur Kueku)',
+            'po_cutoff_hour' => '20:00',
+            'is_store_open' => true,
+            'open_hour' => '07:00',
+            'close_hour' => '20:00',
+            'pickup_address' => 'Jl. Kemang Timur No. 48, Jakarta Selatan',
+            'free_shipping_min' => 250000,
+            'courier_fee' => 15000,
+        ];
+
+        $this->actingAs($admin)
+            ->putJson('/admin/api/settings', array_merge($baseSettingsPayload, [
+                'contact_email' => 'email-tidak-valid',
+            ]))
+            ->assertStatus(422);
+
+        $this->actingAs($admin)
+            ->putJson('/admin/api/settings', array_merge($baseSettingsPayload, [
+                'instagram_handle' => '@dapuribu.kueku',
+                'contact_email' => 'order@kueku.id',
+                'kitchen_hours_weekday' => '08.30 – 18.00 WIB',
+                'kitchen_hours_saturday' => '09.00 – 16.00 WIB',
+                'kitchen_hours_sunday' => 'Tutup (Hanya PO)',
+            ]))
+            ->assertOk()
+            ->assertJsonPath('settings.instagram_handle', '@dapuribu.kueku')
+            ->assertJsonPath('settings.instagram_url', 'https://instagram.com/dapuribu.kueku')
+            ->assertJsonPath('settings.contact_email', 'order@kueku.id')
+            ->assertJsonPath('settings.kitchen_hours_weekday', '08.30 – 18.00 WIB')
+            ->assertJsonPath('settings.kitchen_hours_saturday', '09.00 – 16.00 WIB')
+            ->assertJsonPath('settings.kitchen_hours_sunday', 'Tutup (Hanya PO)');
+
+        $updatedHome = $this->get('/');
+        $updatedHome->assertOk()
+            ->assertSee('@dapuribu.kueku')
+            ->assertSee('https://instagram.com/dapuribu.kueku')
+            ->assertSee('order@kueku.id')
+            ->assertSee('08.30 – 18.00 WIB')
+            ->assertSee('09.00 – 16.00 WIB')
+            ->assertSee('Tutup (Hanya PO)');
+
+        // 4. Changing admin password marks release_checklist.has_default_password as false
+        $this->actingAs($admin)
+            ->postJson('/admin/api/change-password', [
+                'current_password' => 'admin123',
+                'new_password' => 'KuekuAman2026!',
+            ])
+            ->assertOk();
+
+        $this->actingAs($admin)
+            ->getJson('/admin/api/dashboard')
+            ->assertOk()
+            ->assertJsonPath('release_checklist.has_default_password', false);
+
+        // 5. Clearing sample orders requires confirmation and preserves real customer/manual orders
+        /** @var Product $product */
+        $product = Product::query()->where('slug', 'fudgy-brownies-shiny-crust-sekat')->firstOrFail();
+        $validDate = StoreSetting::current()->poCutoffInfo()['min_delivery_date'];
+
+        $this->actingAs($admin)->postJson('/admin/api/orders', [
+            'customer_name' => 'Pelanggan Asli',
+            'customer_phone' => '081234567890',
+            'delivery_date' => $validDate,
+            'delivery_session' => 'Pagi 08.00-11.00',
+            'payment_method' => 'QRIS',
+            'initial_status' => 'diproses',
+            'items' => [
+                [
+                    'product_id' => $product->id,
+                    'variant_id' => 'reguler-10',
+                    'topping_name' => 'Original',
+                    'quantity' => 1,
+                ],
+            ],
+        ])->assertCreated();
+
+        $this->actingAs($admin)
+            ->postJson('/admin/api/maintenance/clear-sample-orders', ['confirm_clear' => false])
+            ->assertStatus(422);
+
+        $this->assertSame(
+            3,
+            Order::query()->whereIn('order_code', ['KUE-2026-001', 'KUE-2026-002', 'KUE-2026-003'])->count()
+        );
+
+        $this->actingAs($admin)
+            ->postJson('/admin/api/maintenance/clear-sample-orders', ['confirm_clear' => true])
+            ->assertOk()
+            ->assertJsonPath('deleted_count', 3);
+
+        $this->assertSame(
+            0,
+            Order::query()->whereIn('order_code', ['KUE-2026-001', 'KUE-2026-002', 'KUE-2026-003'])->count()
+        );
+        $this->assertSame(1, Order::query()->count());
+
+        $this->actingAs($admin)
+            ->getJson('/admin/api/dashboard')
+            ->assertOk()
+            ->assertJsonPath('release_checklist.sample_orders_count', 0)
+            ->assertJsonPath('release_checklist.total_orders_count', 1);
+
+        // 6. Production env template exists with secure defaults
+        $prodEnvPath = base_path('.env.production.example');
+        $this->assertFileExists($prodEnvPath);
+        $prodEnv = file_get_contents($prodEnvPath);
+        $this->assertNotFalse($prodEnv);
+        $this->assertStringContainsString('APP_ENV=production', $prodEnv);
+        $this->assertStringContainsString('APP_DEBUG=false', $prodEnv);
+        $this->assertStringContainsString('APP_TIMEZONE=Asia/Jakarta', $prodEnv);
+        $this->assertStringContainsString('SESSION_ENCRYPT=true', $prodEnv);
+        $this->assertStringContainsString('SESSION_SECURE_COOKIE=true', $prodEnv);
+    }
+
+    public function test_order_status_lifecycle_transitions_from_menunggu_bayar_to_lunas_red_then_diproses_blue_and_manual_lunas(): void
+    {
+        $this->travelTo(CarbonImmutable::create(2026, 12, 11, 10, 0, 0, 'Asia/Jakarta'));
+
+        /** @var Product $product */
+        $product = Product::query()->where('slug', 'bolu-pisang-panggang-karamel')->firstOrFail();
+        /** @var User $admin */
+        $admin = User::query()->where('email', 'admin@kueku.id')->firstOrFail();
+        $pickupDate = StoreSetting::current()->poCutoffInfo()['min_delivery_date'];
+        $futureDate = '2026-12-13';
+
+        // 1. Storefront checkout creates order as Menunggu Bayar (Orange slot)
+        $created = $this->postJson('/api/orders', [
+            'customer_name' => 'Ibu Sari Dewi',
+            'customer_phone' => '081234567800',
+            'delivery_date' => $pickupDate,
+            'delivery_session' => 'Pagi 08.00-11.00',
+            'payment_method' => 'QRIS',
+            'items' => [
+                [
+                    'product_id' => $product->id,
+                    'variant_id' => 'loaf-22',
+                    'topping_name' => 'Original',
+                    'quantity' => 2,
+                ],
+            ],
+        ])->assertCreated();
+
+        $orderId = (int) $created->json('order.id');
+        $orderCode = (string) $created->json('order.order_code');
+        $orderTotal = (int) $created->json('order.total_amount');
+        $this->assertSame('menunggu_bayar', $created->json('order.status'));
+        $this->assertSame('Menunggu Bayar', $created->json('order.status_label'));
+
+        $gridUnpaid = $this->actingAs($admin)->getJson("/admin/api/dashboard?slot_date={$pickupDate}")->assertOk();
+        $unpaidRevenue = (int) $gridUnpaid->json('summary.today.revenue');
+        $unpaidSlots = collect(collect($gridUnpaid->json('slots'))->firstWhere('product_id', $product->id)['booked_slots'])
+            ->where('order_code', $orderCode)
+            ->values();
+        $this->assertCount(2, $unpaidSlots);
+        $this->assertSame('orange', $unpaidSlots[0]['color']);
+
+        // 2. Clicking "Lunas / ACC" transitions to Lunas (Red slot) and counts revenue
+        $lunasRes = $this->actingAs($admin)
+            ->patchJson("/admin/api/orders/{$orderId}/status", ['status' => 'lunas'])
+            ->assertOk()
+            ->assertJsonPath('order.status', 'lunas')
+            ->assertJsonPath('order.status_label', 'Lunas');
+
+        $this->assertStringContainsString('bg-red-100', (string) $lunasRes->json('order.status_badge_classes'));
+
+        $gridLunas = $this->actingAs($admin)->getJson("/admin/api/dashboard?slot_date={$pickupDate}")->assertOk();
+        $this->assertSame($unpaidRevenue + $orderTotal, (int) $gridLunas->json('summary.today.revenue'));
+        $lunasSlots = collect(collect($gridLunas->json('slots'))->firstWhere('product_id', $product->id)['booked_slots'])
+            ->where('order_code', $orderCode)
+            ->values();
+        $this->assertCount(2, $lunasSlots);
+        $this->assertSame('red', $lunasSlots[0]['color']);
+        $this->assertSame('lunas', $lunasSlots[0]['status']);
+
+        $this->getJson("/api/orders/{$orderCode}")
+            ->assertOk()
+            ->assertJsonPath('order.status', 'lunas')
+            ->assertJsonPath('order.status_label', 'Lunas');
+
+        // 3. Clicking "Proses / Panggang" transitions Lunas (Red) -> Diproses / Dipanggang (Blue)
+        $diprosesRes = $this->actingAs($admin)
+            ->patchJson("/admin/api/orders/{$orderId}/status", ['status' => 'diproses'])
+            ->assertOk()
+            ->assertJsonPath('order.status', 'diproses')
+            ->assertJsonPath('order.status_label', 'Diproses / Dipanggang');
+        $this->assertStringContainsString('bg-sky-100', (string) $diprosesRes->json('order.status_badge_classes'));
+
+        $gridDiproses = $this->actingAs($admin)->getJson("/admin/api/dashboard?slot_date={$pickupDate}")->assertOk();
+        $diprosesSlots = collect(collect($gridDiproses->json('slots'))->firstWhere('product_id', $product->id)['booked_slots'])
+            ->where('order_code', $orderCode)
+            ->values();
+        $this->assertCount(2, $diprosesSlots);
+        $this->assertSame('blue', $diprosesSlots[0]['color']);
+        $this->assertSame('diproses', $diprosesSlots[0]['status']);
+
+        // 4. Continue to Siap Diambil -> Selesai
+        $this->actingAs($admin)
+            ->patchJson("/admin/api/orders/{$orderId}/status", ['status' => 'siap_kirim'])
+            ->assertOk()
+            ->assertJsonPath('order.status', 'siap_kirim')
+            ->assertJsonPath('order.status_label', 'Siap Diambil');
+
+        $this->actingAs($admin)
+            ->patchJson("/admin/api/orders/{$orderId}/status", ['status' => 'selesai'])
+            ->assertOk()
+            ->assertJsonPath('order.status', 'selesai')
+            ->assertJsonPath('order.status_label', 'Selesai');
+
+        // 5. Manual order marked already paid starts as Lunas (Red slot) before Proses / Panggang (Blue slot)
+        $manualLunas = $this->actingAs($admin)->postJson('/admin/api/orders', [
+            'customer_name' => 'Pelanggan Manual Lunas',
+            'customer_phone' => '081234567801',
+            'delivery_date' => $futureDate,
+            'delivery_session' => 'Sore 14.00-17.00',
+            'payment_method' => 'SeaBank',
+            'initial_status' => 'lunas',
+            'items' => [
+                [
+                    'product_id' => $product->id,
+                    'variant_id' => 'loaf-22',
+                    'topping_name' => 'Original',
+                    'quantity' => 1,
+                ],
+            ],
+        ])->assertCreated()
+            ->assertJsonPath('order.status', 'lunas')
+            ->assertJsonPath('order.status_label', 'Lunas');
+
+        $manualOrderId = (int) $manualLunas->json('order.id');
+        $manualOrderCode = (string) $manualLunas->json('order.order_code');
+
+        $manualGrid = $this->actingAs($admin)->getJson("/admin/api/dashboard?slot_date={$futureDate}")->assertOk();
+        $manualSlot = collect(collect($manualGrid->json('slots'))->firstWhere('product_id', $product->id)['booked_slots'])
+            ->firstWhere('order_code', $manualOrderCode);
+        $this->assertNotNull($manualSlot);
+        $this->assertSame('red', $manualSlot['color']);
+
+        $this->actingAs($admin)
+            ->patchJson("/admin/api/orders/{$manualOrderId}/status", ['status' => 'diproses'])
+            ->assertOk()
+            ->assertJsonPath('order.status', 'diproses');
+
+        $manualGridBlue = $this->actingAs($admin)->getJson("/admin/api/dashboard?slot_date={$futureDate}")->assertOk();
+        $manualSlotBlue = collect(collect($manualGridBlue->json('slots'))->firstWhere('product_id', $product->id)['booked_slots'])
+            ->firstWhere('order_code', $manualOrderCode);
+        $this->assertNotNull($manualSlotBlue);
+        $this->assertSame('blue', $manualSlotBlue['color']);
+
+        // Verify admin.js defaults manual orders to 'lunas' and storefront.js tracks 'lunas' step
+        $adminJs = file_get_contents(resource_path('js/admin.js'));
+        $storefrontJs = file_get_contents(resource_path('js/storefront.js'));
+        $this->assertNotFalse($adminJs);
+        $this->assertNotFalse($storefrontJs);
+        $this->assertStringContainsString("initial_status: 'lunas'", $adminJs);
+        $this->assertStringContainsString('lunas: 1,', $storefrontJs);
+        $this->get('/')->assertOk()->assertSee("'Menunggu Bayar', 'Lunas', 'Diproses', 'Siap Diambil', 'Selesai'", false);
     }
 }

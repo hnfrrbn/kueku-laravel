@@ -32,7 +32,7 @@ class AdminOrderController extends Controller
             'greeting_card' => ['nullable', 'string', 'max:500'],
             'promo_code' => ['nullable', 'string', 'max:50'],
             'payment_method' => ['nullable', 'in:QRIS,SeaBank'],
-            'initial_status' => ['nullable', 'in:menunggu_bayar,diproses'],
+            'initial_status' => ['nullable', 'in:menunggu_bayar,lunas,diproses'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer'],
             'items.*.variant_id' => ['nullable', 'string', 'max:80'],
@@ -56,7 +56,7 @@ class AdminOrderController extends Controller
     }
 
     /**
-     * Update an order's status (ACC -> diproses, Siap Diambil, Selesai, Batal).
+     * Update an order's status (Lunas / ACC -> lunas, Proses / Panggang -> diproses, Siap Diambil, Selesai, Batal).
      */
     public function updateStatus(Request $request, Order $order): JsonResponse
     {

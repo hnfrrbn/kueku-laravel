@@ -9,6 +9,7 @@ use App\Models\Promo;
 use App\Models\StoreSetting;
 use App\Models\Testimonial;
 use App\Models\User;
+use App\Services\OrderSlotService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -43,7 +44,13 @@ class DatabaseSeeder extends Seeder
                 'is_store_open' => true,
                 'open_hour' => '07:00',
                 'close_hour' => '20:00',
+                'closed_dates' => [],
                 'pickup_address' => 'Jl. Kemang Timur No. 48, Kel. Bangka, Kec. Mampang Prapatan, Jakarta Selatan 12730',
+                'instagram_handle' => '@kueku.dapuribu',
+                'contact_email' => 'halo@kueku.id',
+                'kitchen_hours_weekday' => '08.00 – 17.30 WIB',
+                'kitchen_hours_saturday' => '08.00 – 17.00 WIB',
+                'kitchen_hours_sunday' => '08.00 – 14.00 WIB (Pickup & PO)',
                 'free_shipping_min' => 250000,
                 'courier_fee' => 15000,
             ]
@@ -73,6 +80,7 @@ class DatabaseSeeder extends Seeder
                 'category' => 'Brownies',
                 'description' => 'Brownies panggang dark couverture 70% dengan lapisan shiny crust renyah di atas dan tekstur fudgy pekat yang lumer di setiap gigitan.',
                 'portion_info' => '± 10–36 potong (3–15 orang)',
+                'allergen_info' => 'Mengandung telur, susu/mentega, gluten (terigu), dan cokelat; topping pilihan dapat mengandung kacang almond.',
                 'image' => '/images/fudgy-brownies-sekat.jpg',
                 'badge' => 'Best Seller',
                 'original_price' => null,
@@ -94,6 +102,7 @@ class DatabaseSeeder extends Seeder
                 'category' => 'Brownies',
                 'description' => 'Brownies kukus super lembut dengan lapisan cokelat ganache di tengah dan siraman cokelat leleh yang memanjakan lidah.',
                 'portion_info' => '± 10–20 potong (4–10 orang)',
+                'allergen_info' => 'Mengandung telur, susu, gluten (terigu), dan cokelat; topping pilihan dapat mengandung kacang almond.',
                 'image' => '/images/brownies-kukus-lumer.jpg',
                 'badge' => 'Fresh Today',
                 'original_price' => null,
@@ -114,6 +123,7 @@ class DatabaseSeeder extends Seeder
                 'category' => 'Brownies',
                 'description' => 'Perpaduan cokelat hitam premium dengan sentuhan aroma kopi espresso halus dan siraman karamel gurih buatan dapur Ibu.',
                 'portion_info' => '± 10–24 potong (3–10 orang)',
+                'allergen_info' => 'Mengandung telur, susu/mentega, gluten (terigu), kopi espresso, dan cokelat; topping pilihan dapat mengandung kacang.',
                 'image' => '/images/brownies-espresso-caramel.jpg',
                 'badge' => null,
                 'original_price' => null,
@@ -134,6 +144,7 @@ class DatabaseSeeder extends Seeder
                 'category' => 'Bolu Kukus',
                 'description' => 'Bolu kukus mekar empat kelopak tanpa pengembang buatan, selembut kapas dengan rasa susu vanila, moka cokelat, dan pandan alami.',
                 'portion_info' => '10–30 buah mekar (4–18 orang)',
+                'allergen_info' => 'Mengandung telur, susu, dan gluten (terigu); topping pilihan dapat mengandung kacang almond.',
                 'image' => '/images/bolu-kukus-mekar.jpg',
                 'badge' => 'Fresh Today',
                 'original_price' => null,
@@ -155,6 +166,7 @@ class DatabaseSeeder extends Seeder
                 'category' => 'Bolu Kukus',
                 'description' => 'Menggunakan gula aren asli dan santan peras segar sehingga harumnya menggoda, mekar sempurna, empuk, dan tidak serik di tenggorokan.',
                 'portion_info' => '10–30 buah mekar (4–18 orang)',
+                'allergen_info' => 'Mengandung telur, gluten (terigu), dan santan kelapa; bebas bahan pengawet.',
                 'image' => '/images/bolu-kukus-gula-merah.jpg',
                 'badge' => 'Best Seller',
                 'original_price' => null,
@@ -176,6 +188,7 @@ class DatabaseSeeder extends Seeder
                 'category' => 'Bolu Kukus',
                 'description' => 'Dua lapis harmonis antara sponge pandan suji yang harum dengan ketan hitam pulen kaya cita rasa tradisional yang lembut.',
                 'portion_info' => '± 12–20 potong (5–12 orang)',
+                'allergen_info' => 'Mengandung telur, susu/santan, gluten (terigu), dan tepung ketan hitam.',
                 'image' => '/images/bolu-kukus-pandan-ketan.jpg',
                 'badge' => null,
                 'original_price' => null,
@@ -196,6 +209,7 @@ class DatabaseSeeder extends Seeder
                 'category' => 'Bolu Pisang',
                 'description' => 'Dibuat dari pisang ambon matang pohon dengan mentega Wijsman, bertekstur lembap, harum kayu manis tipis, dan taburan kenari panggang.',
                 'portion_info' => '± 12–18 potong (4–10 orang)',
+                'allergen_info' => 'Mengandung telur, susu/mentega Wijsman, gluten (terigu), pisang ambon, dan kacang kenari.',
                 'image' => '/images/bolu-pisang-panggang.jpg',
                 'badge' => 'Best Seller',
                 'original_price' => null,
@@ -216,6 +230,7 @@ class DatabaseSeeder extends Seeder
                 'category' => 'Bolu Pisang',
                 'description' => 'Bolu pisang kukus ekstra lembut dengan pusaran cokelat pekat, cocok untuk teman minum teh sore maupun camilan ramah anak.',
                 'portion_info' => '± 12–20 potong (4–12 orang)',
+                'allergen_info' => 'Mengandung telur, susu, gluten (terigu), pisang ambon, dan cokelat.',
                 'image' => '/images/bolu-pisang-kukus.jpg',
                 'badge' => 'Fresh Today',
                 'original_price' => null,
@@ -332,7 +347,6 @@ class DatabaseSeeder extends Seeder
                 'price' => 143000,
                 'subtotal' => 286000,
             ]);
-            $fudgy->decrement('remaining_slot', 2);
 
             $order1->items()->create([
                 'product_id' => $pisang->id,
@@ -344,7 +358,6 @@ class DatabaseSeeder extends Seeder
                 'price' => 68000,
                 'subtotal' => 68000,
             ]);
-            $pisang->decrement('remaining_slot', 1);
 
             // Order 2: Besok Pagi - Siap Kirim / Lunas (Merah di grid slot)
             $order2 = Order::query()->create([
@@ -377,7 +390,6 @@ class DatabaseSeeder extends Seeder
                 'price' => 62000,
                 'subtotal' => 124000,
             ]);
-            $browniesKukus->decrement('remaining_slot', 2);
 
             $order2->items()->create([
                 'product_id' => $gulaMerah->id,
@@ -389,7 +401,6 @@ class DatabaseSeeder extends Seeder
                 'price' => 48000,
                 'subtotal' => 144000,
             ]);
-            $gulaMerah->decrement('remaining_slot', 3);
 
             // Order 3: Besok Sore - Menunggu Bayar (Oranye di grid slot, expires_at +30 menit agar tidak langsung hangus)
             $order3 = Order::query()->create([
@@ -434,7 +445,8 @@ class DatabaseSeeder extends Seeder
                 'price' => 78000,
                 'subtotal' => 312000,
             ]);
-            $pisang->decrement('remaining_slot', 4);
+
+            app(OrderSlotService::class)->syncCachedRemainingSlotsForActivePoDate();
         }
     }
 }

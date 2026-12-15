@@ -8,8 +8,11 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Promo;
 use App\Models\StoreSetting;
+use App\Models\Testimonial;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Hash;
 
 class AdminReportService
 {
@@ -82,6 +85,21 @@ class AdminReportService
         $promos = Promo::query()
             ->orderByDesc('id')
             ->get();
+
+        $testimonials = Testimonial::query()
+            ->orderByDesc('id')
+            ->get();
+
+        $adminUsers = User::query()->where('is_admin', true)->get();
+        $defaultSeedSecret = 'admin'.'123';
+        $hasDefaultPassword = $adminUsers->contains(
+            static fn (User $u): bool => Hash::check($defaultSeedSecret, (string) $u->password)
+        );
+        $sampleOrdersCount = $orders->whereIn('order_code', ['KUE-2026-001', 'KUE-2026-002', 'KUE-2026-003'])->count();
+        $appEnv = (string) config('app.env', 'local');
+        $appDebug = (bool) config('app.debug', true);
+        $appUrl = (string) config('app.url', 'http://localhost:8000');
+        $isLocalUrl = str_contains($appUrl, 'localhost') || str_contains($appUrl, '127.0.0.1');
 
         $settings = StoreSetting::current();
 
@@ -254,6 +272,8 @@ class AdminReportService
             $kitchenToday['items']
         ));
 
+        $slotDateRemainingMap = $this->orderSlotService->remainingSlotsForDate($products, $slotDate);
+
         return [
             'summary' => [
                 'today' => $todaySummary,
@@ -292,7 +312,9 @@ class AdminReportService
             'slot_date' => $slotDate,
             'slots' => $this->buildSlotGrid($products, $orders, $slotDate),
             'orders' => $orders->map(static fn (Order $o): array => $o->toApiArray())->values()->all(),
-            'products' => $products->map(static fn (Product $p): array => $p->toApiArray())->values()->all(),
+            'products' => $products->map(
+                static fn (Product $p): array => $p->toApiArray($slotDateRemainingMap[$p->id] ?? null)
+            )->values()->all(),
             'promos' => $promos->map(static fn (Promo $p): array => [
                 'id' => $p->id,
                 'code' => $p->code,
@@ -306,6 +328,17 @@ class AdminReportService
             ])->values()->all(),
             'settings' => $settings->toApiArray(),
             'order_status' => $settings->orderOperationalInfo($nowWib),
+            'testimonials' => $testimonials->map(static fn (Testimonial $t): array => $t->toApiArray())->values()->all(),
+            'release_checklist' => [
+                'has_default_password' => $hasDefaultPassword,
+                'sample_orders_count' => $sampleOrdersCount,
+                'total_orders_count' => $orders->count(),
+                'app_env' => $appEnv,
+                'app_debug' => $appDebug,
+                'app_url' => $appUrl,
+                'is_local_url' => $isLocalUrl,
+                'is_production_ready' => ! $hasDefaultPassword && $sampleOrdersCount === 0 && $appEnv === 'production' && ! $appDebug && ! $isLocalUrl,
+            ],
         ];
     }
 
@@ -513,6 +546,14 @@ class AdminReportService
             if ($order->status === OrderStatus::Dibatalkan) {
                 continue;
             }
+            if (
+                $order->status === OrderStatus::MenungguBayar
+                && $order->payment_confirmed_at === null
+                && $order->expires_at !== null
+                && ! $order->expires_at->isFuture()
+            ) {
+                continue;
+            }
             /** @var OrderStatus $statusEnum */
             $statusEnum = $order->status instanceof OrderStatus
                 ? $order->status
@@ -520,7 +561,9 @@ class AdminReportService
 
             $color = $statusEnum->slotColor();
             $orderDate = $order->delivery_date?->format('Y-m-d') ?? '';
-            $isTarget = $orderDate === $targetDate;
+            if ($orderDate !== $targetDate) {
+                continue;
+            }
 
             foreach ($order->items as $item) {
                 if ($item->product_id === null) {
@@ -531,7 +574,6 @@ class AdminReportService
                         'red_date' => [],
                         'blue_date' => [],
                         'orange_date' => [],
-                        'other_date' => [],
                     ];
                 }
 
@@ -550,21 +592,15 @@ class AdminReportService
                     'delivery_date_label' => $order->delivery_date?->locale('id')->translatedFormat('d M Y') ?? $orderDate,
                     'delivery_session' => $order->delivery_session,
                     'delivery_method' => $order->delivery_method,
-                    'is_other_date' => ! $isTarget,
+                    'is_other_date' => false,
                 ];
 
                 $qty = max(1, (int) $item->quantity);
                 for ($i = 0; $i < $qty; $i++) {
-                    if ($isTarget) {
-                        $buckets[$item->product_id]["{$color}_date"][] = $entry;
-                    } else {
-                        $buckets[$item->product_id]['other_date'][] = $entry;
-                    }
+                    $buckets[$item->product_id]["{$color}_date"][] = $entry;
                 }
             }
         }
-
-        $colorRank = ['red' => 0, 'blue' => 1, 'orange' => 2];
 
         $sortedProducts = $products->sortBy(static function (Product $product): array {
             $idx = array_search($product->category, self::CATEGORY_ORDER, true);
@@ -578,58 +614,17 @@ class AdminReportService
                 'red_date' => [],
                 'blue_date' => [],
                 'orange_date' => [],
-                'other_date' => [],
             ];
 
-            $dailyQuota = max(1, (int) $product->daily_quota);
-            $greenCount = max(0, (int) $product->remaining_slot);
-            $dateUsedCount = count($bucket['red_date']) + count($bucket['blue_date']) + count($bucket['orange_date']);
-            $otherReservedCount = max(0, $dailyQuota - $greenCount - $dateUsedCount);
-
-            $otherDateList = $bucket['other_date'];
-            usort($otherDateList, static fn (array $a, array $b): int => ($colorRank[$a['color']] ?? 9) <=> ($colorRank[$b['color']] ?? 9));
-
-            $otherSlots = [];
-            for ($i = 0; $i < $otherReservedCount; $i++) {
-                if ($i < count($otherDateList)) {
-                    $otherSlots[] = $otherDateList[$i];
-                } else {
-                    $otherSlots[] = [
-                        'color' => 'red',
-                        'order_code' => 'TERISI',
-                        'customer_name' => 'Slot Terpakai / Diatur Manual',
-                        'customer_phone' => '',
-                        'customer_wa_62' => '',
-                        'status' => 'selesai',
-                        'status_label' => 'Terisi',
-                        'variant_name' => '-',
-                        'topping_name' => '-',
-                        'delivery_date' => $targetDate,
-                        'delivery_date_label' => $targetDate,
-                        'delivery_session' => '-',
-                        'delivery_method' => '-',
-                        'is_other_date' => false,
-                    ];
-                }
-            }
-
+            $dailyQuota = max(0, (int) $product->daily_quota);
             $bookedSlots = array_merge(
                 $bucket['red_date'],
                 $bucket['blue_date'],
-                $bucket['orange_date'],
-                $otherSlots
+                $bucket['orange_date']
             );
-
-            usort($bookedSlots, static function (array $a, array $b) use ($colorRank): int {
-                $diff = ($colorRank[$a['color']] ?? 9) <=> ($colorRank[$b['color']] ?? 9);
-                if ($diff !== 0) {
-                    return $diff;
-                }
-
-                return ((int) $a['is_other_date']) <=> ((int) $b['is_other_date']);
-            });
-
-            $totalBoxes = max($dailyQuota, count($bookedSlots) + $greenCount);
+            $dateUsedCount = count($bookedSlots);
+            $remainingOnDate = max(0, $dailyQuota - $dateUsedCount);
+            $totalBoxes = max($dailyQuota, $dateUsedCount);
 
             $result[] = [
                 'product_id' => $product->id,
@@ -638,9 +633,9 @@ class AdminReportService
                 'base_price' => $product->lowestPrice(),
                 'is_active' => (bool) $product->is_active,
                 'daily_quota' => $dailyQuota,
-                'remaining_slot' => $greenCount,
+                'remaining_slot' => $remainingOnDate,
                 'total_boxes' => $totalBoxes,
-                'green_count' => $greenCount,
+                'green_count' => $remainingOnDate,
                 'booked_slots' => $bookedSlots,
             ];
         }
