@@ -1625,4 +1625,33 @@ class KuekuFlowTest extends TestCase
         $this->assertStringContainsString('lunas: 1,', $storefrontJs);
         $this->get('/')->assertOk()->assertSee("'Menunggu Bayar', 'Lunas', 'Diproses', 'Siap Diambil', 'Selesai'", false);
     }
+
+    public function test_cloudflare_tunnel_reverse_proxy_serves_https_assets_without_breaking_local_http(): void
+    {
+        $this->assertFileDoesNotExist(public_path('hot'));
+
+        // 1. Proxied Cloudflare Tunnel request -> generates https://*.trycloudflare.com asset & route URLs
+        $tunnelHeaders = [
+            'X-Forwarded-Proto' => 'https',
+            'X-Forwarded-Host' => 'kueku-dapuribu.trycloudflare.com',
+            'X-Forwarded-Port' => '443',
+        ];
+
+        $tunnelHome = $this->withHeaders($tunnelHeaders)->get('http://127.0.0.1:8000/');
+        $tunnelHome->assertOk()
+            ->assertSee('https://kueku-dapuribu.trycloudflare.com/build/assets/', false)
+            ->assertDontSee('http://127.0.0.1:8000/build/assets/', false);
+
+        $tunnelLogin = $this->withHeaders($tunnelHeaders)->post('http://127.0.0.1:8000/admin/login', [
+            'email' => 'admin@kueku.id',
+            'password' => 'admin123',
+        ]);
+        $tunnelLogin->assertRedirect('https://kueku-dapuribu.trycloudflare.com/admin');
+
+        // 2. Direct local HTTP request -> keeps http://127.0.0.1:8000 without forcing HTTPS
+        $localHome = $this->flushHeaders()->get('http://127.0.0.1:8000/');
+        $localHome->assertOk()
+            ->assertSee('http://127.0.0.1:8000/build/assets/', false)
+            ->assertDontSee('https://127.0.0.1:8000/build/assets/', false);
+    }
 }

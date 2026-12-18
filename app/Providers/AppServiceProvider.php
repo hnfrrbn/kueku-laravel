@@ -5,6 +5,7 @@ namespace App\Providers;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -22,6 +23,16 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        if (! app()->runningInConsole()) {
+            $request = request();
+            $forwardedProto = strtolower((string) $request->headers->get('x-forwarded-proto', ''));
+            $host = strtolower((string) ($request->headers->get('x-forwarded-host') ?: $request->getHost()));
+
+            if (str_contains($forwardedProto, 'https') || str_ends_with($host, '.trycloudflare.com')) {
+                URL::forceScheme('https');
+            }
+        }
+
         RateLimiter::for('admin-login', function (Request $request): Limit {
             return Limit::perMinute(5)
                 ->by('admin-login|'.$request->ip())
