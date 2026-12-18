@@ -59,7 +59,9 @@ class KuekuFlowTest extends TestCase
         $response->assertSee('Kuota slot diperbarui secara real-time.');
         $response->assertSee('Berapa minimal waktu Pre-Order (PO) sebelum pengambilan?');
         $response->assertSee('Buka di Google Maps');
+        $response->assertSee('Best Seller');
         $response->assertSee('text-base', false);
+        $response->assertDontSee('Fresh Today');
         $response->assertDontSee('MySQL');
         $response->assertDontSee('sebelum kirim?');
         $response->assertDontSee('ongkos kirim');
@@ -271,6 +273,7 @@ class KuekuFlowTest extends TestCase
         $dashboard->assertDontSee('Paket Hemat');
         $dashboard->assertDontSee('Kelola Kode Promo');
         $dashboard->assertDontSee('Kurir Instan');
+        $dashboard->assertDontSee('Fresh Today');
 
         $dashboardApi = $this->getJson('/admin/api/dashboard');
         $dashboardApi->assertOk()

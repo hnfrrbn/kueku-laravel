@@ -129,6 +129,9 @@ class AdminProductController extends Controller
         $slugBase = Str::slug($validated['name']) ?: 'kue-kueku';
         $slug = $slugBase.'-'.substr((string) time(), -5);
 
+        $rawBadge = trim((string) ($validated['badge'] ?? ''));
+        $normalizedBadge = ($rawBadge !== '' && strcasecmp($rawBadge, 'Fresh Today') !== 0) ? $rawBadge : null;
+
         $product = Product::query()->create([
             'name' => trim($validated['name']),
             'slug' => $slug,
@@ -137,7 +140,7 @@ class AdminProductController extends Controller
             'portion_info' => trim((string) ($validated['portion_info'] ?? '± 10–12 potong (4–6 orang)')),
             'allergen_info' => trim((string) ($validated['allergen_info'] ?? '')) ?: null,
             'image' => trim((string) ($validated['image'] ?? '')) ?: '/images/fudgy-brownies-sekat.jpg',
-            'badge' => trim((string) ($validated['badge'] ?? '')) ?: null,
+            'badge' => $normalizedBadge,
             'original_price' => $validated['original_price'] ?? null,
             'is_bundle' => false,
             'variants' => $variants,
@@ -217,6 +220,9 @@ class AdminProductController extends Controller
         $dailyQuota = max(0, (int) $validated['daily_quota']);
         $basePrice = min(array_map(static fn (array $v): int => (int) $v['price'], $variants));
 
+        $rawBadge = trim((string) ($validated['badge'] ?? ''));
+        $normalizedBadge = ($rawBadge !== '' && strcasecmp($rawBadge, 'Fresh Today') !== 0) ? $rawBadge : null;
+
         $product->update([
             'name' => trim($validated['name']),
             'category' => trim($validated['category']),
@@ -226,7 +232,7 @@ class AdminProductController extends Controller
                 ? (trim((string) ($validated['allergen_info'] ?? '')) ?: null)
                 : $product->allergen_info,
             'image' => trim((string) ($validated['image'] ?? '')) ?: $product->image,
-            'badge' => trim((string) ($validated['badge'] ?? '')) ?: null,
+            'badge' => $normalizedBadge,
             'original_price' => $validated['original_price'] ?? null,
             'is_bundle' => false,
             'variants' => $variants,

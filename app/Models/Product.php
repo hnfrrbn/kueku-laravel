@@ -112,6 +112,11 @@ class Product extends Model
             ? max(0, $remainingSlotOverride)
             : max(0, (int) $this->remaining_slot);
 
+        $cleanBadge = trim((string) ($this->badge ?? ''));
+        if (strcasecmp($cleanBadge, 'Fresh Today') === 0) {
+            $cleanBadge = '';
+        }
+
         return [
             'id' => $this->id,
             'name' => $this->name,
@@ -129,7 +134,7 @@ class Product extends Model
             'daily_quota' => $dailyQuota,
             'remaining_slot' => $remainingSlot,
             'is_bundle' => (bool) $this->is_bundle,
-            'badge' => $this->badge ?? '',
+            'badge' => $cleanBadge,
             'is_active' => (bool) $this->is_active,
             'full_dates' => $slotMeta['full_dates'] ?? [],
             'full_dates_label' => $slotMeta['full_dates_label'] ?? '',

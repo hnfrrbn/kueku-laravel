@@ -104,7 +104,7 @@ class DatabaseSeeder extends Seeder
                 'portion_info' => '± 10–20 potong (4–10 orang)',
                 'allergen_info' => 'Mengandung telur, susu, gluten (terigu), dan cokelat; topping pilihan dapat mengandung kacang almond.',
                 'image' => '/images/brownies-kukus-lumer.jpg',
-                'badge' => 'Fresh Today',
+                'badge' => null,
                 'original_price' => null,
                 'is_bundle' => false,
                 'variants' => [
@@ -146,7 +146,7 @@ class DatabaseSeeder extends Seeder
                 'portion_info' => '10–30 buah mekar (4–18 orang)',
                 'allergen_info' => 'Mengandung telur, susu, dan gluten (terigu); topping pilihan dapat mengandung kacang almond.',
                 'image' => '/images/bolu-kukus-mekar.jpg',
-                'badge' => 'Fresh Today',
+                'badge' => null,
                 'original_price' => null,
                 'is_bundle' => false,
                 'variants' => [
@@ -232,7 +232,7 @@ class DatabaseSeeder extends Seeder
                 'portion_info' => '± 12–20 potong (4–12 orang)',
                 'allergen_info' => 'Mengandung telur, susu, gluten (terigu), pisang ambon, dan cokelat.',
                 'image' => '/images/bolu-pisang-kukus.jpg',
-                'badge' => 'Fresh Today',
+                'badge' => null,
                 'original_price' => null,
                 'is_bundle' => false,
                 'variants' => [

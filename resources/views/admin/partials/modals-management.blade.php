@@ -91,7 +91,7 @@
                 </div>
                 <div>
                     <label class="mb-1 block text-xs font-bold text-[#3E2723]">Badge (Opsional)</label>
-                    <input type="text" x-model="productForm.badge" placeholder="Best Seller / Fresh Today" class="w-full rounded-xl border border-[#E5D3C3] bg-white px-3 py-2 text-sm text-[#3E2723]">
+                    <input type="text" x-model="productForm.badge" placeholder="Contoh: Best Seller" class="w-full rounded-xl border border-[#E5D3C3] bg-white px-3 py-2 text-sm text-[#3E2723]">
                 </div>
             </div>
 
